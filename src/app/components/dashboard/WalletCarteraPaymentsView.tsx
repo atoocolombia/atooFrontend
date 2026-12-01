@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { AlertCircle, Calendar, Loader2, Wallet } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -13,8 +13,9 @@ import type { WompiWidgetSession } from '../../../lib/wompiApi';
 
 type Props = {
   account: WalletAccount;
-  onReload: () => void;
+  onReload: () => void | Promise<void>;
   loadError?: string | null;
+  refreshing?: boolean;
 };
 
 function statusLabel(status: string): string {
@@ -28,7 +29,7 @@ function statusLabel(status: string): string {
   return map[status] ?? status;
 }
 
-export function WalletCarteraPaymentsView({ account, onReload, loadError }: Props) {
+export function WalletCarteraPaymentsView({ account, onReload, loadError, refreshing }: Props) {
   const { theme } = useTheme();
   const [searchParams] = useSearchParams();
   const [partialCop, setPartialCop] = useState('');
@@ -38,10 +39,16 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError }: Prop
 
   const canPayWompi = account.wompiEnabled && account.totalPendingCop > 0;
 
+  const handledWompiReturn = useRef(false);
   useEffect(() => {
-    if (searchParams.get('wompi') === 'return') {
-      onReload();
+    const isReturn = searchParams.get('wompi') === 'return';
+    if (!isReturn) {
+      handledWompiReturn.current = false;
+      return;
     }
+    if (handledWompiReturn.current) return;
+    handledWompiReturn.current = true;
+    void onReload();
   }, [searchParams, onReload]);
 
   const parsePartialAmount = (): number | null => {
@@ -90,6 +97,12 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError }: Prop
           Cartera semanal — mismo saldo que ve Administración y Cartera (abonos FIFO)
         </p>
         {loadError && <p className="text-sm text-red-500 mt-2">{loadError}</p>}
+        {refreshing && (
+          <p className="text-sm text-blue-600 mt-2 flex items-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            Actualizando saldo…
+          </p>
+        )}
       </div>
 
       <div className="bg-gradient-to-br from-indigo-600 to-blue-700 rounded-3xl shadow-2xl p-8 text-white">

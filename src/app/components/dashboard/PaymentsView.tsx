@@ -22,7 +22,7 @@ export function PaymentsView() {
   const wallet = useWalletAccount();
   const { summary, loading, error, reload } = useClientPaymentSummary();
 
-  if (wallet.loading) {
+  if (wallet.loading && !wallet.account) {
     return (
       <div className="flex justify-center py-16">
         <Loader2 className="w-10 h-10 animate-spin text-[#1A1FE8]" />
@@ -34,8 +34,9 @@ export function PaymentsView() {
     return (
       <WalletCarteraPaymentsView
         account={wallet.account}
-        onReload={() => void wallet.reload()}
+        onReload={wallet.reload}
         loadError={wallet.error}
+        refreshing={wallet.loading}
       />
     );
   }
