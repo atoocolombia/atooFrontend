@@ -14,10 +14,31 @@ import { MonthlyBillingStatement } from './MonthlyBillingStatement';
 import { ServiceOfferBanner } from './ServiceOfferBanner';
 import { createWompiWidgetSession, type WompiWidgetSession } from '../../../lib/wompiApi';
 import { WompiWidgetCheckout } from './WompiWidgetCheckout';
+import { WalletCarteraPaymentsView } from './WalletCarteraPaymentsView';
+import { useWalletAccount } from '../../../lib/walletApi';
 
 export function PaymentsView() {
   const { theme } = useTheme();
+  const wallet = useWalletAccount();
   const { summary, loading, error, reload } = useClientPaymentSummary();
+
+  if (wallet.loading) {
+    return (
+      <div className="flex justify-center py-16">
+        <Loader2 className="w-10 h-10 animate-spin text-[#1A1FE8]" />
+      </div>
+    );
+  }
+
+  if (wallet.account) {
+    return (
+      <WalletCarteraPaymentsView
+        account={wallet.account}
+        onReload={() => void wallet.reload()}
+        loadError={wallet.error}
+      />
+    );
+  }
   const { year: billYear, month: billMonth, setYear: setBillYear, setMonth: setBillMonth } =
     useCurrentBillingPeriod();
   const billing = useClientBilling(billYear, billMonth, !loading);

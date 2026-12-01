@@ -7,6 +7,7 @@ import {
   LogOut,
   PlusCircle,
   CreditCard,
+  Wallet,
   Calendar,
   FileText,
   UserX,
@@ -25,6 +26,7 @@ import { ManualDeliveryView } from '../components/analyst/ManualDeliveryView';
 import { ApprovedApplicationsView } from '../components/analyst/ApprovedApplicationsView';
 import { RejectedApplicationsView } from '../components/analyst/RejectedApplicationsView';
 import { PaymentRegistrationView } from '../components/analyst/PaymentRegistrationView';
+import { WalletCarteraRegistrationView } from '../components/analyst/WalletCarteraRegistrationView';
 import { GpsReportUploadView } from '../components/analyst/GpsReportUploadView';
 import { GeofenceRequestsView } from '../components/analyst/GeofenceRequestsView';
 import { AppointmentsView } from '../components/advisor/AppointmentsView';
@@ -42,6 +44,7 @@ const menuItems = [
   { id: 'practical-test', label: 'Prueba práctica EV', icon: Calendar },
   { id: 'manual-delivery', label: 'Alta manual entrega', icon: PlusCircle },
   { id: 'payments', label: 'Registro de pagos', icon: CreditCard },
+  { id: 'wallet-cartera', label: 'Cartera semanal (FIFO)', icon: Wallet },
   { id: 'gps-reports', label: 'Informes GPS', icon: MapPin },
   { id: 'geofence-exit', label: 'Salidas geocerca', icon: MapPinOff },
   { id: 'approved', label: 'Solicitudes aprobadas', icon: CheckCircle },
@@ -189,6 +192,7 @@ export function AnalystDashboard() {
           {activeView === 'practical-test' && <PracticalTestCalendarView />}
           {activeView === 'manual-delivery' && <ManualDeliveryView />}
           {activeView === 'payments' && <PaymentRegistrationView />}
+          {activeView === 'wallet-cartera' && <WalletCarteraRegistrationView />}
           {activeView === 'gps-reports' && <GpsReportUploadView />}
           {activeView === 'geofence-exit' && <GeofenceRequestsView />}
           {activeView === 'approved' && <ApprovedApplicationsView />}
