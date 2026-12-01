@@ -5,6 +5,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import {
   formatCop,
   formatPaymentDate,
+  reconcileWalletWompiPayments,
   type WalletAccount,
 } from '../../../lib/walletApi';
 import { createWalletWompiSession } from '../../../lib/wompiApi';
@@ -32,7 +33,11 @@ function statusLabel(status: string): string {
 }
 
 function pendingWompiIntents(account: WalletAccount) {
-  return account.recentWompiIntents?.filter((i) => i.status === 'PENDING' && !i.walletApplied) ?? [];
+  return (
+    account.recentWompiIntents?.filter(
+      (i) => !i.walletApplied && (i.status === 'PENDING' || i.status === 'VOIDED'),
+    ) ?? []
+  );
 }
 
 export function WalletCarteraPaymentsView({ account, onReload, loadError, refreshing }: Props) {
@@ -78,7 +83,14 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
         setWompiPollUntilMs(0);
         return;
       }
-      void onReload({ silent: true });
+      void (async () => {
+        try {
+          await reconcileWalletWompiPayments();
+        } catch {
+          /* sin llave privada o error puntual: seguimos recargando la cuenta */
+        }
+        await onReload({ silent: true });
+      })();
     };
 
     void tick();
@@ -274,10 +286,17 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
               <ul className="list-disc pl-5 text-emerald-800">
                 {pendingWompi.map((i) => (
                   <li key={i.reference}>
-                    {formatCop(i.amountCop)} — suele tardar segundos; actualizamos solo cada pocos segundos.
+                    {formatCop(i.amountCop)}
+                    {i.status === 'VOIDED'
+                      ? ' — pago de una sesión anterior; lo confirmamos si Wompi lo aprobó.'
+                      : ' — confirmación en curso.'}
                   </li>
                 ))}
               </ul>
+              <p className="text-emerald-800/80 text-xs">
+                Si hiciste varios pagos seguidos, al abrir un nuevo checkout solo el último queda como “activo” en
+                pantalla; los anteriores igual se registran cuando el servidor recibe la confirmación.
+              </p>
               <p className="text-emerald-800/80 text-xs">
                 Si pasan más de 2 minutos y el saldo no cambia, el servidor puede no estar recibiendo el webhook de
                 Wompi (revisar secreto de eventos en Railway). Contacta soporte con la hora del pago.

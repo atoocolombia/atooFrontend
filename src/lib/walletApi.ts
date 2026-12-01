@@ -50,6 +50,33 @@ export type WalletAccount = {
   recentWompiIntents: WalletWompiIntent[];
 };
 
+export async function reconcileWalletWompiPayments(): Promise<{
+  reconcile: {
+    scanned: number;
+    fulfilled: number;
+    pendingExternal: number;
+    privateApiConfigured: boolean;
+    errors: string[];
+  };
+  account: WalletAccount | null;
+}> {
+  const res = await apiFetch('/api/v1/wallet/wompi/reconcile', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error(await parseErrorResponse(res));
+  }
+  const body = (await res.json()) as {
+    reconcile: {
+      scanned: number;
+      fulfilled: number;
+      pendingExternal: number;
+      privateApiConfigured: boolean;
+      errors: string[];
+    };
+    account?: WalletAccount | null;
+  };
+  return { reconcile: body.reconcile, account: body.account ?? null };
+}
+
 export async function fetchWalletAccount(): Promise<WalletAccount | null> {
   const res = await apiFetch('/api/v1/wallet/account');
   if (res.status === 404) return null;
