@@ -22,6 +22,14 @@ export type WalletAccountPayment = {
   allocations: { invoiceId: string; amountCop: number; servicePeriodLabel: string }[];
 };
 
+export type WalletWompiIntent = {
+  reference: string;
+  amountCop: number;
+  status: string;
+  createdAt: string;
+  walletApplied: boolean;
+};
+
 export type WalletAccount = {
   engineVersion: number;
   wompiEnabled: boolean;
@@ -39,6 +47,7 @@ export type WalletAccount = {
   overdueInvoicesCount: number;
   invoices: WalletAccountInvoice[];
   recentPayments: WalletAccountPayment[];
+  recentWompiIntents: WalletWompiIntent[];
 };
 
 export async function fetchWalletAccount(): Promise<WalletAccount | null> {
@@ -98,17 +107,17 @@ export function useWalletAccount() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
-    setLoading(true);
+  const reload = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoading(true);
     setError(null);
     try {
       const data = await fetchWalletAccount();
       setAccount(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al cargar cartera');
-      setAccount(null);
+      if (!opts?.silent) setAccount(null);
     } finally {
-      setLoading(false);
+      if (!opts?.silent) setLoading(false);
     }
   }, []);
 

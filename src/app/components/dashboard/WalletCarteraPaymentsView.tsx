@@ -11,9 +11,11 @@ import { createWalletWompiSession } from '../../../lib/wompiApi';
 import { WompiWidgetCheckout } from './WompiWidgetCheckout';
 import type { WompiWidgetSession } from '../../../lib/wompiApi';
 
+type ReloadOpts = { silent?: boolean };
+
 type Props = {
   account: WalletAccount;
-  onReload: () => void | Promise<void>;
+  onReload: (opts?: ReloadOpts) => void | Promise<void>;
   loadError?: string | null;
   refreshing?: boolean;
 };
@@ -29,9 +31,13 @@ function statusLabel(status: string): string {
   return map[status] ?? status;
 }
 
+function pendingWompiIntents(account: WalletAccount) {
+  return account.recentWompiIntents?.filter((i) => i.status === 'PENDING' && !i.walletApplied) ?? [];
+}
+
 export function WalletCarteraPaymentsView({ account, onReload, loadError, refreshing }: Props) {
   const { theme } = useTheme();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [partialCop, setPartialCop] = useState('');
   const [wompiSession, setWompiSession] = useState<WompiWidgetSession | null>(null);
   const [wompiError, setWompiError] = useState<string | null>(null);
@@ -40,6 +46,10 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
   const canPayWompi = account.wompiEnabled && account.totalPendingCop > 0;
 
   const handledWompiReturn = useRef(false);
+  const [wompiPollUntilMs, setWompiPollUntilMs] = useState(0);
+  const pendingWompi = pendingWompiIntents(account);
+  const wompiPollActive = wompiPollUntilMs > Date.now() || pendingWompi.length > 0;
+
   useEffect(() => {
     const isReturn = searchParams.get('wompi') === 'return';
     if (!isReturn) {
@@ -48,8 +58,33 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
     }
     if (handledWompiReturn.current) return;
     handledWompiReturn.current = true;
+    setWompiPollUntilMs(Date.now() + 120_000);
     void onReload();
-  }, [searchParams, onReload]);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('wompi');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searchParams, onReload, setSearchParams]);
+
+  useEffect(() => {
+    if (!wompiPollActive) return;
+
+    const tick = () => {
+      if (Date.now() > wompiPollUntilMs && pendingWompiIntents(account).length === 0) {
+        setWompiPollUntilMs(0);
+        return;
+      }
+      void onReload({ silent: true });
+    };
+
+    void tick();
+    const id = window.setInterval(tick, 4000);
+    return () => window.clearInterval(id);
+  }, [wompiPollActive, wompiPollUntilMs, onReload, account]);
 
   const parsePartialAmount = (): number | null => {
     const raw = partialCop.trim();
@@ -230,9 +265,29 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
             </button>
           </div>
           {wompiError && <p className="text-sm text-red-500 mb-4">{wompiError}</p>}
-          {searchParams.get('wompi') === 'return' && (
-            <p className="text-sm text-emerald-600 mb-4">
-              Si completaste el pago, el saldo se actualizará cuando Wompi confirme la transacción (unos segundos).
+          {pendingWompi.length > 0 && (
+            <div className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-4 space-y-2">
+              <p className="font-medium flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Confirmando {pendingWompi.length} pago(s) con Wompi…
+              </p>
+              <ul className="list-disc pl-5 text-emerald-800">
+                {pendingWompi.map((i) => (
+                  <li key={i.reference}>
+                    {formatCop(i.amountCop)} — suele tardar segundos; actualizamos solo cada pocos segundos.
+                  </li>
+                ))}
+              </ul>
+              <p className="text-emerald-800/80 text-xs">
+                Si pasan más de 2 minutos y el saldo no cambia, el servidor puede no estar recibiendo el webhook de
+                Wompi (revisar secreto de eventos en Railway). Contacta soporte con la hora del pago.
+              </p>
+            </div>
+          )}
+          {wompiPollActive && pendingWompi.length === 0 && (
+            <p className="text-sm text-emerald-600 mb-4 flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Buscando confirmación de tu pago en el servidor (hasta 2 minutos)…
             </p>
           )}
           {wompiLoading ? (
