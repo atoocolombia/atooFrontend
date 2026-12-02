@@ -15,6 +15,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import {
   formatCop,
   formatPaymentDate,
+  cancelWalletWompiIntent,
   reconcileWalletWompiPayments,
   type WalletAccount,
 } from '../../../lib/walletApi';
@@ -100,7 +101,7 @@ function buildPaymentRegister(account: WalletAccount): RegisterRow[] {
 
   for (const i of account.recentWompiIntents ?? []) {
     if (i.walletApplied) continue;
-    if (i.status === 'DECLINED' || i.status === 'ERROR') {
+    if (i.status === 'DECLINED' || i.status === 'ERROR' || i.status === 'VOIDED') {
       rows.push({
         key: `wompi-fail-${i.reference}`,
         sortAt: i.createdAt,
@@ -108,6 +109,18 @@ function buildPaymentRegister(account: WalletAccount): RegisterRow[] {
         amountCop: i.amountCop,
         createdAt: i.createdAt,
         status: i.status,
+      });
+      continue;
+    }
+    const ageMs = Date.now() - new Date(i.createdAt).getTime();
+    if (ageMs > 10 * 60 * 1000) {
+      rows.push({
+        key: `wompi-stale-${i.reference}`,
+        sortAt: i.createdAt,
+        kind: 'failed',
+        amountCop: i.amountCop,
+        createdAt: i.createdAt,
+        status: 'VOIDED',
       });
       continue;
     }
@@ -147,7 +160,9 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
   const [wompiLoading, setWompiLoading] = useState(false);
   const [reconcileStatus, setReconcileStatus] = useState<string | null>(null);
   const [reconcileBusy, setReconcileBusy] = useState(false);
-  const [payStep, setPayStep] = useState<'idle' | 'choose' | 'checkout'>('idle');
+  const [payStep, setPayStep] = useState<'idle' | 'choose'>('idle');
+  const [wompiLaunching, setWompiLaunching] = useState(false);
+  const wompiLaunchReference = useRef<string | null>(null);
   const [payMode, setPayMode] = useState<'total' | 'other'>('total');
   const [showWeeks, setShowWeeks] = useState(false);
   const [showReconcileHelp, setShowReconcileHelp] = useState(false);
@@ -264,10 +279,16 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
         amount = parsed;
       }
       const session = await createWalletWompiSession(amount);
+      wompiLaunchReference.current = session.reference;
       setWompiSession(session);
-      setPayStep('checkout');
+      setWompiLaunching(true);
+      setPayStep('idle');
     } catch (err) {
       setWompiError(err instanceof Error ? err.message : 'No se pudo preparar Wompi');
+      setWompiLaunching(false);
+      setWompiSession(null);
+      wompiLaunchReference.current = null;
+      setPayStep('choose');
     } finally {
       setWompiLoading(false);
     }
@@ -299,10 +320,37 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
     setWompiError(null);
   };
 
+  const voidWompiLaunch = async (reference: string | null) => {
+    if (!reference) return;
+    try {
+      await cancelWalletWompiIntent(reference);
+    } catch {
+      /* no bloquear cierre de UI */
+    }
+    await onReload({ silent: true });
+  };
+
   const closePayFlow = () => {
+    void voidWompiLaunch(wompiSession?.reference ?? wompiLaunchReference.current);
     setPayStep('idle');
+    setWompiLaunching(false);
+    wompiLaunchReference.current = null;
     setWompiSession(null);
     setWompiError(null);
+  };
+
+  const onWompiLaunchOpened = () => {
+    setWompiLaunching(false);
+    wompiLaunchReference.current = null;
+  };
+
+  const onWompiLaunchFailed = () => {
+    setWompiError('No se pudo abrir Wompi. Intenta de nuevo.');
+    setWompiLaunching(false);
+    setPayStep('choose');
+    if (wompiSession?.reference) void voidWompiLaunch(wompiSession.reference);
+    setWompiSession(null);
+    wompiLaunchReference.current = null;
   };
 
   const continueToWompi = () => {
@@ -634,7 +682,8 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
                       `${formatPaymentDate(row.paidAt)} · ${row.paymentMethod ?? row.source}`}
                     {row.kind === 'pending' &&
                       (wompiPollActive ? 'Confirmando con Wompi…' : `En proceso · ${formatPaymentDate(row.createdAt)}`)}
-                    {row.kind === 'failed' && `No aplicado · ${formatPaymentDate(row.createdAt)}`}
+                    {row.kind === 'failed' &&
+                      `${row.status === 'VOIDED' ? 'No completado' : 'Rechazado'} · ${formatPaymentDate(row.createdAt)}`}
                   </p>
                 </div>
                 {row.kind === 'registered' && <CheckCircle className="w-5 h-5 text-emerald-500 shrink-0" />}
@@ -824,26 +873,24 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
         </div>
       )}
 
-      {canPayWompi && payStep === 'checkout' && wompiSession && (
-        <div className="fixed inset-0 z-[60] flex flex-col bg-white dark:bg-[#06071A]">
-          <div
-            className="shrink-0 flex items-center gap-2 p-4 border-b dark:border-white/10"
-            style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
-          >
-            <button
-              type="button"
-              className="flex items-center gap-1 text-sm font-medium text-[#1A1FE8]"
-              onClick={() => {
-                setPayStep('choose');
-                setWompiSession(null);
-              }}
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Volver a Pagos
+      {wompiSession && (
+        <WompiWidgetCheckout
+          session={wompiSession}
+          autoOpen
+          onAutoOpen={onWompiLaunchOpened}
+          onAutoOpenFailed={onWompiLaunchFailed}
+        />
+      )}
+
+      {wompiLaunching && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center px-6 bg-black/50">
+          <div className={`rounded-2xl border p-6 max-w-sm w-full text-center shadow-xl ${card}`}>
+            <Loader2 className="w-8 h-8 animate-spin text-[#1A1FE8] mx-auto mb-3" />
+            <p className={`font-semibold ${theme === 'dark' ? 'text-white' : 'text-gray-900'}`}>Abriendo Wompi…</p>
+            <p className={`text-sm mt-1 ${muted}`}>Completa el pago en la ventana de Wompi.</p>
+            <button type="button" className="mt-4 text-sm font-medium text-[#1A1FE8]" onClick={() => closePayFlow()}>
+              Cancelar
             </button>
-          </div>
-          <div className="flex-1 overflow-y-auto p-4">
-            <WompiWidgetCheckout session={wompiSession} />
           </div>
         </div>
       )}

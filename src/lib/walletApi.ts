@@ -57,6 +57,18 @@ export type WalletAccount = {
   recentWompiIntents: WalletWompiIntent[];
 };
 
+export async function cancelWalletWompiIntent(reference: string): Promise<{ cancelled: boolean }> {
+  const res = await apiFetch('/api/v1/wallet/wompi/cancel', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reference }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorResponse(res));
+  }
+  return res.json() as Promise<{ cancelled: boolean }>;
+}
+
 export async function reconcileWalletWompiPayments(): Promise<{
   reconcile: {
     scanned: number;
