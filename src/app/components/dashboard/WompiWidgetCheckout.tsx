@@ -4,7 +4,7 @@ import type { WompiWidgetSession } from '../../../lib/wompiApi';
 
 type Props = {
   session: WompiWidgetSession | null;
-  /** Abre el checkout de Wompi en cuanto carga el widget (sin segundo clic). */
+  /** Abre el checkout de Wompi en cuanto carga el widget (sin segundo clic). Solo una vez por referencia. */
   autoOpen?: boolean;
   onAutoOpen?: () => void;
   onAutoOpenFailed?: () => void;
@@ -25,10 +25,27 @@ function tryClickWompiButton(host: HTMLElement): boolean {
 /** Botón oficial Wompi según https://docs.wompi.co/docs/colombia/widget-checkout-web/ */
 export function WompiWidgetCheckout({ session, autoOpen, onAutoOpen, onAutoOpenFailed }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const onAutoOpenRef = useRef(onAutoOpen);
+  const onAutoOpenFailedRef = useRef(onAutoOpenFailed);
+  /** Evita reinyectar script / reabrir popup si el padre re-renderiza (p. ej. polling). */
+  const bootstrappedRef = useRef<string | null>(null);
+  const autoOpenedRef = useRef<string | null>(null);
+
+  onAutoOpenRef.current = onAutoOpen;
+  onAutoOpenFailedRef.current = onAutoOpenFailed;
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host || !session) return;
+
+    if (bootstrappedRef.current === session.reference) {
+      return;
+    }
+    bootstrappedRef.current = session.reference;
+    autoOpenedRef.current = null;
+
+    let cancelled = false;
+    const timeouts: number[] = [];
 
     host.innerHTML = '';
     const form = document.createElement('form');
@@ -51,26 +68,38 @@ export function WompiWidgetCheckout({ session, autoOpen, onAutoOpen, onAutoOpenF
     host.appendChild(form);
 
     const scheduleAutoOpen = () => {
-      if (!autoOpen) return;
+      if (!autoOpen || cancelled) return;
+      if (autoOpenedRef.current === session.reference) return;
+
       let tries = 0;
       const tick = () => {
+        if (cancelled) return;
+        if (autoOpenedRef.current === session.reference) return;
         if (tryClickWompiButton(host)) {
-          onAutoOpen?.();
+          autoOpenedRef.current = session.reference;
+          onAutoOpenRef.current?.();
           return;
         }
         tries += 1;
         if (tries >= 40) {
-          onAutoOpenFailed?.();
+          onAutoOpenFailedRef.current?.();
           return;
         }
-        window.setTimeout(tick, 125);
+        timeouts.push(window.setTimeout(tick, 125));
       };
-      window.setTimeout(tick, 80);
+      timeouts.push(window.setTimeout(tick, 80));
     };
 
     script.onload = scheduleAutoOpen;
-    script.onerror = () => onAutoOpenFailed?.();
-  }, [session, autoOpen, onAutoOpen, onAutoOpenFailed]);
+    script.onerror = () => {
+      if (!cancelled) onAutoOpenFailedRef.current?.();
+    };
+
+    return () => {
+      cancelled = true;
+      for (const id of timeouts) window.clearTimeout(id);
+    };
+  }, [session, autoOpen]);
 
   if (!session) {
     return (

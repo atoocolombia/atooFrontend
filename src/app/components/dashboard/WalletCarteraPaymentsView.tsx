@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   ArrowLeft,
@@ -335,19 +335,24 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
     setWompiError(null);
   };
 
-  const onWompiLaunchOpened = () => {
+  const wompiSessionRef = useRef<WompiWidgetSession | null>(null);
+  wompiSessionRef.current = wompiSession;
+
+  const onWompiLaunchOpened = useCallback(() => {
     setWompiLaunching(false);
     wompiLaunchReference.current = null;
-  };
+    setWompiSession(null);
+  }, []);
 
-  const onWompiLaunchFailed = () => {
+  const onWompiLaunchFailed = useCallback(() => {
     setWompiError('No se pudo abrir Wompi. Intenta de nuevo.');
     setWompiLaunching(false);
     setPayStep('choose');
-    if (wompiSession?.reference) void voidWompiLaunch(wompiSession.reference);
+    const ref = wompiSessionRef.current?.reference ?? wompiLaunchReference.current;
+    if (ref) void voidWompiLaunch(ref);
     setWompiSession(null);
     wompiLaunchReference.current = null;
-  };
+  }, []);
 
   const continueToWompi = () => {
     if (payMode === 'total') {
@@ -869,7 +874,7 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
         </div>
       )}
 
-      {wompiSession && (
+      {wompiLaunching && wompiSession && (
         <WompiWidgetCheckout
           session={wompiSession}
           autoOpen
