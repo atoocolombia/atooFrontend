@@ -328,29 +328,17 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
   const otherPayLabel = hasDebt ? 'Pago parcial' : 'Adelanto';
   const otherPaySummaryLabel = hasDebt ? 'Pago parcial' : 'Adelanto';
 
-  const selectedPayAmountCop =
-    payMode === 'total' ? account.totalPendingCop : partialParsed && partialParsed > 0 ? partialParsed : 0;
-
-  const payWithWompiLabel = (() => {
-    if (wompiLoading) return 'Conectando con Wompi…';
-    if (selectedPayAmountCop > 0) {
-      return hasDebt ? `Pagar ${formatCop(selectedPayAmountCop)}` : `Adelantar ${formatCop(selectedPayAmountCop)}`;
-    }
-    return hasDebt ? 'Pagar con Wompi' : 'Adelantar con Wompi';
-  })();
-
   const visibleMovements = registerRows.slice(0, movementsVisible);
   const hasMoreMovements = registerRows.length > movementsVisible;
   const oldestHidden = hasMoreMovements ? registerRows[movementsVisible]?.sortAt : null;
 
-  const payGridOptionClass = (active: boolean) =>
-    `rounded-2xl border-2 p-4 text-left transition-all active:scale-[0.98] ${
-      active
-        ? 'border-[#1A1FE8] bg-[#1A1FE8]/5 shadow-sm'
-        : theme === 'dark'
-          ? 'border-white/15 bg-white/5'
-          : 'border-gray-200 bg-white'
-    }`;
+  const outlinePayTile =
+    theme === 'dark'
+      ? 'rounded-2xl border-2 border-white/15 bg-white/5 p-4 w-full text-left'
+      : 'rounded-2xl border-2 border-gray-200 bg-white p-4 w-full text-left';
+
+  const wompiPayTile =
+    'rounded-2xl w-full p-5 text-left text-white bg-[#1A1FE8] shadow-lg active:scale-[0.99] transition-transform disabled:opacity-60';
 
   const renderChoosePayment = (fullScreen: boolean) => (
     <div
@@ -408,107 +396,108 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
           </p>
         </div>
 
-        <div className={`grid gap-3 mb-4 ${hasDebt ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <div className="space-y-3 mb-4">
           {hasDebt && (
             <button
               type="button"
-              className={payGridOptionClass(payMode === 'total')}
+              disabled={wompiLoading}
+              className={wompiPayTile}
               onClick={() => {
                 setPayMode('total');
                 setPartialCop('');
                 setWompiError(null);
+                void startWompiCheckout(true);
               }}
             >
-              <p className={`text-sm font-medium ${muted}`}>Deuda total</p>
-              <p className={`text-lg font-bold mt-1 tabular-nums ${theme === 'dark' ? 'text-white' : 'text-gray-900'}`}>
-                {formatCop(account.totalPendingCop)}
+              <p className="text-sm font-medium text-white/85">Deuda total</p>
+              <p className="text-2xl font-bold mt-1 tabular-nums">{formatCop(account.totalPendingCop)}</p>
+              <p className="text-sm font-semibold mt-2 flex items-center gap-2">
+                {wompiLoading && payMode === 'total' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : null}
+                Pagar con Wompi
               </p>
             </button>
           )}
-          <button
-            type="button"
-            className={payGridOptionClass(payMode === 'other')}
-            onClick={() => {
-              setPayMode('other');
-              setWompiError(null);
-            }}
-          >
-            <p className={`text-sm font-medium flex items-center gap-1 ${muted}`}>
-              {otherPayLabel} <Pencil className="w-3.5 h-3.5" />
-            </p>
-            <p className={`text-lg font-bold mt-1 ${theme === 'dark' ? 'text-white' : 'text-gray-900'}`}>
-              {payMode === 'other' && partialCop.trim() !== '' && partialParsed
-                ? formatCop(partialParsed)
-                : hasDebt
-                  ? 'Otro monto'
-                  : 'Monto a adelantar'}
-            </p>
-          </button>
-        </div>
 
-        {payMode === 'other' && (
-          <div className="mb-4">
-            <label className={`block text-sm font-medium mb-2 ${theme === 'dark' ? 'text-gray-200' : 'text-gray-700'}`}>
-              {hasDebt ? 'Monto del pago parcial' : 'Monto del adelanto'}
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              autoFocus={fullScreen}
-              placeholder={hasDebt ? `Máximo ${formatCop(account.totalPendingCop)}` : 'Ej. 50.000'}
-              value={partialCop}
-              onChange={(e) => {
-                setPartialCop(e.target.value);
-                setWompiSession(null);
+          {hasDebt && payMode !== 'other' ? (
+            <button
+              type="button"
+              className={outlinePayTile}
+              onClick={() => {
+                setPayMode('other');
                 setWompiError(null);
               }}
-              className={`w-full px-4 py-3.5 rounded-2xl border text-base ${
-                theme === 'dark' ? 'bg-white/5 border-blue-600/30 text-white' : 'border-gray-200 bg-white'
-              }`}
-            />
-          </div>
-        )}
+            >
+              <p className={`text-sm font-medium flex items-center gap-1 ${muted}`}>
+                {otherPayLabel} <Pencil className="w-3.5 h-3.5" />
+              </p>
+              <p className={`text-base font-semibold mt-1 ${theme === 'dark' ? 'text-white' : 'text-gray-900'}`}>
+                Elige otro monto y paga con Wompi
+              </p>
+            </button>
+          ) : null}
+
+          {payMode === 'other' && (
+            <div>
+              <label className={`block text-sm font-medium mb-2 ${theme === 'dark' ? 'text-gray-200' : 'text-gray-700'}`}>
+                {hasDebt ? 'Monto del pago parcial' : 'Monto del adelanto'}
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoFocus={fullScreen}
+                placeholder={hasDebt ? `Máximo ${formatCop(account.totalPendingCop)}` : 'Ej. 50.000'}
+                value={partialCop}
+                onChange={(e) => {
+                  setPartialCop(e.target.value);
+                  setWompiSession(null);
+                  setWompiError(null);
+                }}
+                className={`w-full px-4 py-3.5 rounded-2xl border text-base ${
+                  theme === 'dark' ? 'bg-white/5 border-blue-600/30 text-white' : 'border-gray-200 bg-white'
+                }`}
+              />
+              {partialCop.trim() && !canContinue && (
+                <p className="text-xs text-red-500 mt-2">
+                  {hasDebt ? 'Revisa el monto (máximo tu deuda pendiente).' : 'Ingresa un monto mayor que cero.'}
+                </p>
+              )}
+            </div>
+          )}
+
+          {payMode === 'other' && canContinue ? (
+            <button
+              type="button"
+              disabled={wompiLoading}
+              className={wompiPayTile}
+              onClick={() => continueToWompi()}
+            >
+              <p className="text-sm font-medium text-white/85">{otherPaySummaryLabel}</p>
+              <p className="text-2xl font-bold mt-1 tabular-nums">{formatCop(partialParsed!)}</p>
+              <p className="text-sm font-semibold mt-2 flex items-center gap-2">
+                {wompiLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                {hasDebt ? 'Pagar con Wompi' : 'Adelantar con Wompi'}
+              </p>
+            </button>
+          ) : null}
+        </div>
 
         {hasDebt && (
-          <div className={`rounded-2xl border p-4 text-xs leading-relaxed mb-6 ${card}`}>
+          <div className={`rounded-2xl border p-4 text-xs leading-relaxed mb-2 ${card}`}>
             <p className={muted}>
               Un <strong>pago parcial</strong> reduce tu saldo aunque no cubras todo. No incluye transacciones que Wompi
               aún esté procesando.
             </p>
           </div>
         )}
-      </div>
 
-      <div
-        className={
-          fullScreen
-            ? 'shrink-0 border-t bg-white dark:bg-[#0D0F2E] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.08)]'
-            : 'mt-2'
-        }
-      >
-        <div className="flex items-center justify-between gap-3 mb-3 text-sm">
-          <span className={muted}>{payMode === 'total' ? 'Deuda total' : otherPaySummaryLabel}</span>
-          <span className={`font-bold text-base tabular-nums ${theme === 'dark' ? 'text-white' : 'text-gray-900'}`}>
-            {payMode === 'total'
-              ? formatCop(account.totalPendingCop)
-              : partialCop.trim() && partialParsed
-                ? formatCop(partialParsed)
-                : '—'}
-          </span>
-        </div>
-        <button
-          type="button"
-          disabled={wompiLoading || !canContinue}
-          onClick={() => continueToWompi()}
-          className="w-full py-4 rounded-2xl bg-[#1A1FE8] text-white font-bold text-base shadow-lg active:scale-[0.99] disabled:opacity-45 disabled:shadow-none"
-        >
-          {payWithWompiLabel}
-        </button>
-        {!canContinue && payMode === 'other' && !partialParsed && (
-          <p className={`text-xs text-center mt-2 ${muted}`}>Escribe el monto arriba para habilitar Pagar.</p>
-        )}
         {wompiError && <p className="text-sm text-red-500 mt-2">{wompiError}</p>}
       </div>
+
+      {fullScreen && (
+        <div className="shrink-0 h-[max(0.5rem,env(safe-area-inset-bottom))] bg-gray-50 dark:bg-[#06071A]" />
+      )}
     </div>
   );
 
