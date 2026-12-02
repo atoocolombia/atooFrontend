@@ -328,6 +328,17 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
   const otherPayLabel = hasDebt ? 'Pago parcial' : 'Adelanto';
   const otherPaySummaryLabel = hasDebt ? 'Pago parcial' : 'Adelanto';
 
+  const selectedPayAmountCop =
+    payMode === 'total' ? account.totalPendingCop : partialParsed && partialParsed > 0 ? partialParsed : 0;
+
+  const payWithWompiLabel = (() => {
+    if (wompiLoading) return 'Conectando con Wompi…';
+    if (selectedPayAmountCop > 0) {
+      return hasDebt ? `Pagar ${formatCop(selectedPayAmountCop)}` : `Adelantar ${formatCop(selectedPayAmountCop)}`;
+    }
+    return hasDebt ? 'Pagar con Wompi' : 'Adelantar con Wompi';
+  })();
+
   const visibleMovements = registerRows.slice(0, movementsVisible);
   const hasMoreMovements = registerRows.length > movementsVisible;
   const oldestHidden = hasMoreMovements ? registerRows[movementsVisible]?.sortAt : null;
@@ -345,7 +356,7 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
     <div
       className={
         fullScreen
-          ? 'flex flex-col min-h-[100dvh] bg-gray-50 dark:bg-[#06071A]'
+          ? 'flex flex-col h-full max-h-[96dvh] min-h-0 bg-gray-50 dark:bg-[#06071A]'
           : `rounded-2xl border p-4 sm:p-6 ${card}`
       }
     >
@@ -375,7 +386,7 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
         </div>
       )}
 
-      <div className={`flex-1 overflow-y-auto ${fullScreen ? 'px-4 py-5' : ''}`}>
+      <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${fullScreen ? 'px-4 py-5' : ''}`}>
         <p className={`text-sm mb-4 ${muted}`}>
           {account.overdueInvoicesCount > 0
             ? 'Tienes pagos vencidos. Regulariza hoy para evitar más atrasos.'
@@ -471,24 +482,31 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
       <div
         className={
           fullScreen
-            ? 'shrink-0 border-t bg-white dark:bg-[#0D0F2E] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]'
+            ? 'shrink-0 border-t bg-white dark:bg-[#0D0F2E] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.08)]'
             : 'mt-2'
         }
       >
         <div className="flex items-center justify-between gap-3 mb-3 text-sm">
           <span className={muted}>{payMode === 'total' ? 'Deuda total' : otherPaySummaryLabel}</span>
           <span className={`font-bold text-base tabular-nums ${theme === 'dark' ? 'text-white' : 'text-gray-900'}`}>
-            {payMode === 'total' ? formatCop(account.totalPendingCop) : partialCop.trim() ? formatCop(payAmountCop) : '—'}
+            {payMode === 'total'
+              ? formatCop(account.totalPendingCop)
+              : partialCop.trim() && partialParsed
+                ? formatCop(partialParsed)
+                : '—'}
           </span>
         </div>
         <button
           type="button"
           disabled={wompiLoading || !canContinue}
           onClick={() => continueToWompi()}
-          className="w-full py-4 rounded-2xl bg-[#1A1FE8] text-white font-bold text-base disabled:opacity-50"
+          className="w-full py-4 rounded-2xl bg-[#1A1FE8] text-white font-bold text-base shadow-lg active:scale-[0.99] disabled:opacity-45 disabled:shadow-none"
         >
-          {wompiLoading ? 'Preparando…' : 'Continuar'}
+          {payWithWompiLabel}
         </button>
+        {!canContinue && payMode === 'other' && !partialParsed && (
+          <p className={`text-xs text-center mt-2 ${muted}`}>Escribe el monto arriba para habilitar Pagar.</p>
+        )}
         {wompiError && <p className="text-sm text-red-500 mt-2">{wompiError}</p>}
       </div>
     </div>
@@ -809,12 +827,10 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
       )}
 
       {canPayWompi && payStep === 'choose' && (
-        <div className="fixed inset-0 z-50">
+        <div className="fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-4">
           <button type="button" aria-label="Volver a Pagos" className="absolute inset-0 bg-black/45" onClick={closePayFlow} />
-          <div className="absolute inset-0 md:flex md:items-center md:justify-center md:p-4 pointer-events-none">
-            <div className="pointer-events-auto h-full md:h-auto md:max-h-[min(92dvh,700px)] md:w-full md:max-w-lg md:rounded-2xl md:shadow-2xl md:overflow-hidden flex flex-col">
-              {renderChoosePayment(true)}
-            </div>
+          <div className="relative pointer-events-auto w-full md:max-w-lg md:max-h-[min(92dvh,700px)] h-[min(96dvh,100%)] md:h-auto flex flex-col rounded-t-3xl md:rounded-2xl overflow-hidden shadow-2xl bg-white dark:bg-[#06071A]">
+            {renderChoosePayment(true)}
           </div>
         </div>
       )}
