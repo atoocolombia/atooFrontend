@@ -147,6 +147,8 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
   const [wompiSession, setWompiSession] = useState<WompiWidgetSession | null>(null);
   const [wompiError, setWompiError] = useState<string | null>(null);
   const [wompiLoading, setWompiLoading] = useState(false);
+  const [reconcileStatus, setReconcileStatus] = useState<string | null>(null);
+  const [reconcileBusy, setReconcileBusy] = useState(false);
 
   const canPayWompi = account.wompiEnabled && account.totalPendingCop > 0;
 
@@ -185,7 +187,12 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
       }
       void (async () => {
         try {
-          await reconcileWalletWompiPayments();
+          const { reconcile } = await reconcileWalletWompiPayments();
+          if (reconcile.fulfilled > 0) {
+            setReconcileStatus(`Se registraron ${reconcile.fulfilled} pago(s) confirmados en Wompi.`);
+          } else if (reconcile.errors.length > 0 && reconcile.scanned > 0) {
+            setReconcileStatus(reconcile.errors[0] ?? null);
+          }
         } catch {
           /* sin llave privada o error puntual: seguimos recargando la cuenta */
         }
@@ -204,6 +211,32 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
     const amount = Number(raw.replace(/\D/g, ''));
     if (!Number.isFinite(amount) || amount <= 0) return null;
     return amount;
+  };
+
+  const runManualReconcile = async () => {
+    setReconcileBusy(true);
+    setReconcileStatus(null);
+    try {
+      const { reconcile } = await reconcileWalletWompiPayments();
+      if (reconcile.fulfilled > 0) {
+        setReconcileStatus(`Listo: ${reconcile.fulfilled} pago(s) pasaron a registrado.`);
+      } else if (!reconcile.privateApiConfigured) {
+        setReconcileStatus(
+          'El backend de pruebas no tiene WOMPI_TEST_PRIVATE_KEY. Pide un redeploy en Railway con esa variable.',
+        );
+      } else if (reconcile.errors.length > 0) {
+        setReconcileStatus(reconcile.errors.slice(0, 2).join(' · '));
+      } else if (reconcile.pendingExternal > 0) {
+        setReconcileStatus('Wompi aún procesa el pago. Intenta de nuevo en unos segundos.');
+      } else {
+        setReconcileStatus('No hubo cambios: confirma en el panel Wompi que el pago esté APPROVED.');
+      }
+      await onReload({ silent: true });
+    } catch (err) {
+      setReconcileStatus(err instanceof Error ? err.message : 'No se pudo consultar Wompi');
+    } finally {
+      setReconcileBusy(false);
+    }
   };
 
   const startWompiCheckout = async (useTotal: boolean) => {
@@ -294,8 +327,33 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
         </div>
         <p className={`text-sm mb-4 ${muted}`}>
           Aquí ves todos los abonos que ya aplicaron a tu saldo y los pagos con Wompi que aún esperan confirmación del
-          servidor.
+          servidor. El servidor revisa Wompi cada ~15 s mientras haya pendientes.
         </p>
+        {pendingCount > 0 && (
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={reconcileBusy}
+              onClick={() => void runManualReconcile()}
+              className="px-4 py-2 rounded-xl bg-[#1A1FE8] text-white text-sm font-semibold disabled:opacity-60"
+            >
+              {reconcileBusy ? 'Consultando Wompi…' : 'Reintentar confirmación ahora'}
+            </button>
+            <span className={`text-xs ${muted}`}>
+              Conciliación automática en servidor:{' '}
+              {account.wompiReconcileAvailable ? (
+                <span className="text-emerald-600 font-medium">activa</span>
+              ) : (
+                <span className="text-red-600 font-medium">inactiva (falta llave privada en Railway)</span>
+              )}
+            </span>
+          </div>
+        )}
+        {reconcileStatus && (
+          <p className="text-sm text-blue-800 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 mb-4">
+            {reconcileStatus}
+          </p>
+        )}
         {registerRows.length === 0 ? (
           <p className={`text-center py-8 ${muted}`}>Aún no hay pagos en tu historial.</p>
         ) : (

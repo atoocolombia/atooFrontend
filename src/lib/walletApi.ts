@@ -34,6 +34,7 @@ export type WalletAccount = {
   engineVersion: number;
   wompiEnabled: boolean;
   wompiSandbox: boolean;
+  wompiReconcileAvailable: boolean;
   contract: {
     id: string;
     vehiclePlate: string;
