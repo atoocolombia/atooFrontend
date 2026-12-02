@@ -210,8 +210,6 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
           const { reconcile } = await reconcileWalletWompiPayments();
           if (reconcile.fulfilled > 0) {
             setReconcileStatus(`Se registraron ${reconcile.fulfilled} pago(s) confirmados en Wompi.`);
-          } else if (reconcile.errors.length > 0 && reconcile.scanned > 0) {
-            setReconcileStatus(reconcile.errors[0] ?? null);
           }
         } catch {
           /* sin llave privada o error puntual: seguimos recargando la cuenta */
@@ -242,8 +240,6 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
         setReconcileStatus(`Listo: ${reconcile.fulfilled} pago(s) pasaron a registrado.`);
       } else if (!reconcile.privateApiConfigured) {
         setReconcileStatus('El servidor aún no puede sincronizar con Wompi. Intenta en unos minutos o contacta soporte.');
-      } else if (reconcile.errors.length > 0) {
-        setReconcileStatus(reconcile.errors.slice(0, 2).join(' · '));
       } else if (reconcile.pendingExternal > 0) {
         setReconcileStatus('Wompi aún procesa el pago. Intenta de nuevo en unos segundos.');
       } else {
