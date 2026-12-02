@@ -10,7 +10,13 @@ export type WalletAccountInvoice = {
   pendingCop: number;
   paymentDueAt: string;
   servicePeriodLabel: string;
-  lines: { kind: string; label: string; amountCop: number }[];
+  lines: {
+    kind: string;
+    label: string;
+    amountCop: number;
+    installmentCurrent?: number;
+    installmentTotal?: number;
+  }[];
 };
 
 export type WalletAccountPayment = {
