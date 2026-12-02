@@ -194,7 +194,7 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
     };
 
     void tick();
-    const id = window.setInterval(tick, 4000);
+    const id = window.setInterval(tick, 15_000);
     return () => window.clearInterval(id);
   }, [wompiPollActive, wompiPollUntilMs, onReload, account]);
 
