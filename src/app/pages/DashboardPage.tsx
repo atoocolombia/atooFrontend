@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import {
   LayoutDashboard,
@@ -62,10 +62,31 @@ export function DashboardPage() {
 
   useBodyScrollLock(isSidebarOpen);
 
+  const setClientView = useCallback(
+    (viewId: string) => {
+      if (!CLIENT_VIEW_IDS.has(viewId)) return;
+      setActiveView(viewId);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (viewId === 'progress') {
+            next.delete('view');
+          } else {
+            next.set('view', viewId);
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
   useEffect(() => {
     const fromQuery = searchParams.get('view');
-    if (fromQuery && CLIENT_VIEW_IDS.has(fromQuery) && fromQuery !== activeView) {
-      setActiveView(fromQuery);
+    const resolved = fromQuery && CLIENT_VIEW_IDS.has(fromQuery) ? fromQuery : 'progress';
+    if (resolved !== activeView) {
+      setActiveView(resolved);
     }
   }, [searchParams, activeView]);
 
@@ -193,7 +214,7 @@ export function DashboardPage() {
                 <button
                   key={item.id}
                   onClick={() => {
-                    setActiveView(item.id);
+                    setClientView(item.id);
                     setIsSidebarOpen(false);
                   }}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${
@@ -261,7 +282,7 @@ export function DashboardPage() {
               <NotificationBell
                 userId={profile?.id}
                 paymentStatus={paymentStatus}
-                onOpenInspections={() => setActiveView('inspections')}
+                onOpenInspections={() => setClientView('inspections')}
               />
             </>
           }
@@ -278,7 +299,7 @@ export function DashboardPage() {
                 <p className="text-sm text-red-100">Tu pago está muy retrasado. Realiza el pago inmediatamente para evitar el apagado remoto.</p>
               </div>
               <button
-                onClick={() => setActiveView('payments')}
+                onClick={() => setClientView('payments')}
                 className="px-6 py-2 bg-white text-red-600 rounded-lg font-bold hover:bg-red-50 transition-colors"
               >
                 Pagar Ahora
@@ -296,7 +317,7 @@ export function DashboardPage() {
                 <p className="text-sm text-orange-100">Tu cuota mensual está vencida. Evita cargos adicionales y paga lo antes posible.</p>
               </div>
               <button
-                onClick={() => setActiveView('payments')}
+                onClick={() => setClientView('payments')}
                 className="px-6 py-2 bg-white text-orange-600 rounded-lg font-bold hover:bg-orange-50 transition-colors"
               >
                 Pagar Ahora

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import {
   ClipboardCheck,
@@ -60,7 +60,7 @@ const menuItems = [
 const ANALYST_VIEW_IDS = new Set(menuItems.map((item) => item.id));
 
 export function AnalystDashboard() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const initialView = useMemo(() => {
     const fromQuery = searchParams.get('view');
     return fromQuery && ANALYST_VIEW_IDS.has(fromQuery) ? fromQuery : 'pending';
@@ -73,6 +73,34 @@ export function AnalystDashboard() {
   const email = sessionUser?.email ?? 'analista@atoo.com';
 
   useBodyScrollLock(isSidebarOpen);
+
+  const setAnalystView = useCallback(
+    (viewId: string) => {
+      if (!ANALYST_VIEW_IDS.has(viewId)) return;
+      setActiveView(viewId);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (viewId === 'pending') {
+            next.delete('view');
+          } else {
+            next.set('view', viewId);
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  useEffect(() => {
+    const fromQuery = searchParams.get('view');
+    const resolved = fromQuery && ANALYST_VIEW_IDS.has(fromQuery) ? fromQuery : 'pending';
+    if (resolved !== activeView) {
+      setActiveView(resolved);
+    }
+  }, [searchParams, activeView]);
 
   const handleLogout = () => {
     void clearUserSession().then(() => navigate('/'));
@@ -141,7 +169,7 @@ export function AnalystDashboard() {
                   key={item.id}
                   type="button"
                   onClick={() => {
-                    setActiveView(item.id);
+                    setAnalystView(item.id);
                     setIsSidebarOpen(false);
                   }}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${
