@@ -1,4 +1,15 @@
-import { Bot, ImagePlus, Loader2, MessageCircle, Mic, Send, UserRound, X } from 'lucide-react';
+import {
+  Bot,
+  ImagePlus,
+  Loader2,
+  MessageCircle,
+  Mic,
+  MicOff,
+  PhoneOff,
+  Send,
+  UserRound,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -31,6 +42,7 @@ import {
   reportSupportEmergency,
   type EmergencyInfo,
 } from '../../../lib/supportEmergencyApi';
+import { useSupportVoiceLive } from '../../../lib/supportVoiceLive';
 
 interface ChatMessage {
   role: 'bot' | 'user' | 'agent';
@@ -110,6 +122,29 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
 
   const isDark = theme === 'dark';
   const humanMode = isHumanSupportChatStatus(chatStatus ?? undefined);
+
+  const {
+    voiceReady,
+    phase: voicePhase,
+    isActive: voiceActive,
+    error: voiceError,
+    startVoice,
+    stopVoice,
+    clearVoiceError,
+  } = useSupportVoiceLive({
+    disabled: humanMode || loading,
+    onNavigate: (href) => navigate(href),
+  });
+
+  const voiceStatusLabel =
+    voicePhase === 'connecting'
+      ? 'Conectando voz…'
+      : voicePhase === 'speaking'
+        ? 'Hablando…'
+        : voicePhase === 'listening'
+          ? 'Escuchando…'
+          : null;
+
   const hasText = question.trim().length >= 3;
   const hasMedia = pendingFile !== null;
   const canSend = (hasText || hasMedia) && !loading;
@@ -683,6 +718,33 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
               </button>
             </div>
           )}
+          {voiceActive && voiceStatusLabel && (
+            <div
+              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                isDark ? 'border-indigo-500/40 bg-indigo-950/40 text-indigo-200' : 'border-indigo-200 bg-indigo-50 text-indigo-900'
+              }`}
+            >
+              <span className="flex items-center gap-2 font-medium">
+                {(voicePhase === 'connecting' || voicePhase === 'listening') && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                )}
+                {voicePhase === 'speaking' && (
+                  <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse shrink-0" />
+                )}
+                {voiceStatusLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => stopVoice()}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-semibold ${
+                  isDark ? 'border-red-500/50 text-red-300' : 'border-red-200 text-red-700'
+                }`}
+              >
+                <PhoneOff className="w-3.5 h-3.5" />
+                Terminar
+              </button>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -706,11 +768,32 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
             />
             <button
               type="button"
-              disabled
-              title="Voz — próximamente"
-              className={`shrink-0 rounded-xl border border-dashed p-2.5 opacity-50 min-h-11 min-w-11 flex items-center justify-center ${iconBtn}`}
+              disabled={!voiceReady || humanMode || loading || voicePhase === 'connecting'}
+              title={
+                voiceReady
+                  ? voiceActive
+                    ? 'Voz activa'
+                    : 'Hablar con el asistente por voz'
+                  : 'Voz no disponible en este entorno'
+              }
+              onClick={() => {
+                clearVoiceError();
+                if (voiceActive) {
+                  stopVoice();
+                } else {
+                  void startVoice();
+                }
+              }}
+              className={`shrink-0 rounded-xl border p-2.5 min-h-11 min-w-11 flex items-center justify-center disabled:opacity-40 ${
+                voiceActive
+                  ? isDark
+                    ? 'border-indigo-400 bg-indigo-950/50 text-indigo-200'
+                    : 'border-indigo-400 bg-indigo-50 text-indigo-700'
+                  : iconBtn
+              }`}
+              aria-label={voiceActive ? 'Detener voz' : 'Iniciar voz'}
             >
-              <Mic className="w-5 h-5" />
+              {voiceActive ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
             </button>
             <button
               type="button"
@@ -753,7 +836,9 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
               WhatsApp
             </a>
           </div>
-          {error && <p className="text-xs text-red-500 pb-1">{error}</p>}
+          {(error || voiceError) && (
+            <p className="text-xs text-red-500 pb-1">{voiceError ?? error}</p>
+          )}
         </div>
       </div>
     </>
