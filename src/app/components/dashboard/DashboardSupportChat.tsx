@@ -1,6 +1,8 @@
-import { ImagePlus, Loader2, MessageCircle, Send, UserRound, X } from 'lucide-react';
+import { ImagePlus, Loader2, Mic, Send, UserRound, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useBodyScrollLock } from '../../../lib/useBodyScrollLock';
 import { buildWhatsAppSupportUrl } from '../../../lib/whatsappSupport';
 import { fetchVehicleInspectionPlan } from '../../../lib/inspectionsApi';
 import {
@@ -48,9 +50,12 @@ function mapServerMessages(messages: SupportChatMessageDto[]): ChatMessage[] {
   }));
 }
 
-export function DashboardSupportChat({ userId, openOnMount }: DashboardSupportChatProps) {
+const ASSISTANT_BAR_INSET = 'calc(4.25rem + env(safe-area-inset-bottom, 0px))';
+
+export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupportChatProps) {
   const { theme } = useTheme();
-  const [open, setOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [expanded, setExpanded] = useState(false);
   const [topics, setTopics] = useState<SupportTopic[]>(SUPPORT_TOPICS_FALLBACK);
   const [vehicleLabel, setVehicleLabel] = useState<string | null>(null);
   const [topic, setTopic] = useState<number | null>(null);
@@ -118,8 +123,32 @@ export function DashboardSupportChat({ userId, openOnMount }: DashboardSupportCh
   }, [applySession]);
 
   useEffect(() => {
-    if (openOnMount) setOpen(true);
+    if (openOnMount) setExpanded(true);
   }, [openOnMount]);
+
+  useEffect(() => {
+    const flag = searchParams.get('openSupportChat');
+    if (flag !== '1' && flag !== 'true') return;
+    setExpanded(true);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('openSupportChat');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searchParams, setSearchParams]);
+
+  useBodyScrollLock(expanded);
+
+  useEffect(() => {
+    const value = expanded ? '0px' : ASSISTANT_BAR_INSET;
+    document.documentElement.style.setProperty('--atoo-assistant-inset', value);
+    return () => {
+      document.documentElement.style.removeProperty('--atoo-assistant-inset');
+    };
+  }, [expanded]);
 
   useEffect(() => {
     if (!userId) return;
@@ -127,7 +156,7 @@ export function DashboardSupportChat({ userId, openOnMount }: DashboardSupportCh
   }, [userId, refreshSession]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!expanded) return;
     setError(null);
     void fetchSupportTopics()
       .then(setTopics)
@@ -147,7 +176,7 @@ export function DashboardSupportChat({ userId, openOnMount }: DashboardSupportCh
     void fetchSupportEmergencyInfo()
       .then(setEmergencyInfo)
       .catch(() => setEmergencyInfo(null));
-  }, [open, userId, refreshSession]);
+  }, [expanded, userId, refreshSession]);
 
   useEffect(() => {
     if (!isHumanSupportChatStatus(chatStatus ?? undefined)) return;
@@ -396,15 +425,196 @@ export function DashboardSupportChat({ userId, openOnMount }: DashboardSupportCh
       ? 'bg-[#0D0F2E] border-blue-600/30 text-white'
       : 'bg-white border-gray-200 text-gray-900';
 
-  return (
-    <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-3">
-      {open && (
+  const barSurface =
+    theme === 'dark'
+      ? 'bg-[#0D0F2E]/95 border-t border-blue-600/25 backdrop-blur-md'
+      : 'bg-white/95 border-t border-gray-200 backdrop-blur-md';
+
+  const expandAssistant = () => setExpanded(true);
+
+  const collapsedPlaceholder =
+    topic === null
+      ? 'Asistente atoo — toca para escribir'
+      : humanMode
+        ? 'Mensaje para el equipo…'
+        : 'Pregunta al asistente…';
+
+  const attachFile = () => {
+    expandAssistant();
+    window.setTimeout(() => fileInputRef.current?.click(), 50);
+  };
+
+  const conversationMessages = (
+    <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 text-sm overscroll-contain">
+      {messages.length === 0 && (
+        <p className="text-gray-500">
+          Hola 👋 Elige un tema para empezar.
+          {vehicleLabel && (
+            <>
+              {' '}
+              Vehículo registrado: <strong>{vehicleLabel}</strong>.
+            </>
+          )}
+        </p>
+      )}
+      {messages.map((m, i) => (
         <div
-          className={`w-[min(100vw-2rem,400px)] h-[min(70vh,520px)] rounded-2xl border shadow-2xl flex flex-col overflow-hidden ${panelClass}`}
+          key={`${m.role}-${i}-${m.text.slice(0, 24)}`}
+          className={`max-w-[90%] rounded-xl px-3 py-2 whitespace-pre-wrap ${
+            m.role === 'user'
+              ? 'ml-auto bg-[#1A1FE8] text-white'
+              : m.role === 'agent'
+                ? 'bg-emerald-600 text-white'
+                : theme === 'dark'
+                  ? 'bg-white/10'
+                  : 'bg-gray-100'
+          }`}
         >
-          <header className="flex items-center justify-between px-4 py-3 border-b border-inherit bg-[#1A1FE8] text-white">
+          {m.role === 'agent' && (
+            <span className="text-[10px] block opacity-80 mb-1 uppercase tracking-wide">Equipo atoo</span>
+          )}
+          {m.role === 'bot' ? <SupportChatMarkdown text={m.text} /> : m.text}
+          {m.attachment && <SupportChatAttachment attachment={m.attachment} />}
+        </div>
+      ))}
+      {loading && (
+        <div className="flex items-center gap-2 text-gray-500">
+          <Loader2 className="w-4 h-4 animate-spin" />{' '}
+          {humanMode ? 'Enviando…' : 'Consultando documentos…'}
+        </div>
+      )}
+
+      {topic === EMERGENCY_TOPIC_ID && emergencyPhase === 'menu' && (
+        <div className="grid gap-2 pt-2 border-t border-inherit">
+          <p className="text-xs font-semibold text-red-600 dark:text-red-300">Menú de emergencia</p>
+          <button
+            type="button"
+            onClick={showEmergencySafetyGuide}
+            className="text-left rounded-xl border border-red-500/40 px-3 py-2 hover:bg-red-500/10"
+          >
+            🛡️ Seguridad y teléfonos en Bogotá (123, 125, 119…)
+          </button>
+          <button
+            type="button"
+            onClick={startEmergencyReportForm}
+            className="text-left rounded-xl border border-red-500/40 px-3 py-2 hover:bg-red-500/10"
+          >
+            📋 Reportar accidente o situación grave (avisar a atoo)
+          </button>
+          <button
+            type="button"
+            onClick={startEmergencyAiChat}
+            className="text-left rounded-xl border border-inherit px-3 py-2 hover:bg-[#1A1FE8]/10"
+          >
+            🤖 Consultar manual de emergencia con IA
+          </button>
+        </div>
+      )}
+
+      {(showTopicPicker || topic === null) && topics.length > 0 && (
+        <div className="grid gap-2 pt-2">
+          <p className="text-xs text-gray-500">Elige el tema de tu consulta:</p>
+          {topics.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => startTopic(t.id)}
+              className="text-left rounded-xl border border-inherit px-3 py-2 hover:bg-[#1A1FE8]/10 active:bg-[#1A1FE8]/20"
+            >
+              {t.emoji} {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const composeInputPlaceholder =
+    topic === EMERGENCY_TOPIC_ID
+      ? 'Pregunta de emergencia, foto o video…'
+      : humanMode
+        ? 'Mensaje o adjunto para el equipo…'
+        : 'Pregunta, foto o video…';
+
+  const composeActions = (dense: boolean) => (
+    <div className={`flex items-center gap-2 ${dense ? '' : 'w-full'}`}>
+      <button
+        type="button"
+        onClick={() => (dense ? attachFile() : fileInputRef.current?.click())}
+        disabled={loading}
+        className="shrink-0 rounded-xl border border-inherit p-2.5 disabled:opacity-40 min-h-11 min-w-11 flex items-center justify-center"
+        aria-label="Adjuntar foto o video"
+      >
+        <ImagePlus className="w-5 h-5" />
+      </button>
+      <input
+        value={question}
+        onChange={(e) => setQuestion(e.target.value)}
+        onFocus={() => {
+          if (!expanded) expandAssistant();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void handleSend();
+        }}
+        placeholder={dense ? collapsedPlaceholder : composeInputPlaceholder}
+        className={`flex-1 min-w-0 rounded-xl border px-3 py-2.5 text-sm min-h-11 ${
+          theme === 'dark' ? 'bg-white/5 border-blue-600/30' : 'border-gray-200 bg-white'
+        }`}
+      />
+      <button
+        type="button"
+        disabled
+        title="Voz en tiempo real — próximamente"
+        aria-label="Voz en tiempo real, próximamente"
+        className="shrink-0 rounded-xl border border-dashed border-inherit p-2.5 opacity-45 min-h-11 min-w-11 flex items-center justify-center"
+      >
+        <Mic className="w-5 h-5" />
+      </button>
+      <button
+        type="button"
+        disabled={!canAsk}
+        onClick={() => {
+          if (topic === null) {
+            expandAssistant();
+            return;
+          }
+          void handleSend();
+        }}
+        className="shrink-0 rounded-xl bg-[#1A1FE8] text-white p-2.5 disabled:opacity-40 min-h-11 min-w-11 flex items-center justify-center"
+        aria-label="Enviar mensaje"
+      >
+        <Send className="w-5 h-5" />
+      </button>
+    </div>
+  );
+
+  return (
+    <>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,video/*"
+        className="hidden"
+        onChange={(e) => onPickFile(e.target.files?.[0] ?? null)}
+      />
+
+      {expanded && (
+        <button
+          type="button"
+          aria-label="Cerrar asistente"
+          className="fixed inset-0 z-[55] bg-black/40"
+          onClick={() => setExpanded(false)}
+        />
+      )}
+
+      {expanded && (
+        <div
+          className={`fixed inset-x-0 bottom-0 z-[60] flex flex-col max-h-[min(92dvh,680px)] rounded-t-2xl border shadow-2xl overflow-hidden ${panelClass}`}
+          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        >
+          <header className="flex items-center justify-between px-4 py-3 border-b border-inherit bg-[#1A1FE8] text-white shrink-0">
             <span className="font-semibold">Asistente atoo</span>
-            <button type="button" onClick={() => setOpen(false)} aria-label="Cerrar">
+            <button type="button" onClick={() => setExpanded(false)} aria-label="Minimizar">
               <X className="w-5 h-5" />
             </button>
           </header>
@@ -421,92 +631,9 @@ export function DashboardSupportChat({ userId, openOnMount }: DashboardSupportCh
             </div>
           )}
 
-          <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3 text-sm">
-            {messages.length === 0 && (
-              <p className="text-gray-500">
-                Hola 👋 Elige un tema para empezar.
-                {vehicleLabel && (
-                  <>
-                    {' '}
-                    Vehículo registrado: <strong>{vehicleLabel}</strong>.
-                  </>
-                )}
-              </p>
-            )}
-            {messages.map((m, i) => (
-              <div
-                key={`${i}-${m.role}`}
-                className={`max-w-[90%] rounded-xl px-3 py-2 whitespace-pre-wrap ${
-                  m.role === 'user'
-                    ? 'ml-auto bg-[#1A1FE8] text-white'
-                    : m.role === 'agent'
-                      ? 'bg-emerald-600 text-white'
-                      : theme === 'dark'
-                        ? 'bg-white/10'
-                        : 'bg-gray-100'
-                }`}
-              >
-                {m.role === 'agent' && (
-                  <span className="text-[10px] block opacity-80 mb-1 uppercase tracking-wide">
-                    Equipo atoo
-                  </span>
-                )}
-                {m.role === 'bot' ? <SupportChatMarkdown text={m.text} /> : m.text}
-                {m.attachment && <SupportChatAttachment attachment={m.attachment} />}
-              </div>
-            ))}
-            {loading && (
-              <div className="flex items-center gap-2 text-gray-500">
-                <Loader2 className="w-4 h-4 animate-spin" />{' '}
-                {humanMode ? 'Enviando…' : 'Consultando documentos…'}
-              </div>
-            )}
+          {conversationMessages}
 
-            {topic === EMERGENCY_TOPIC_ID && emergencyPhase === 'menu' && (
-              <div className="grid gap-2 pt-2 border-t border-inherit">
-                <p className="text-xs font-semibold text-red-600 dark:text-red-300">Menú de emergencia</p>
-                <button
-                  type="button"
-                  onClick={showEmergencySafetyGuide}
-                  className="text-left rounded-xl border border-red-500/40 px-3 py-2 hover:bg-red-500/10"
-                >
-                  🛡️ Seguridad y teléfonos en Bogotá (123, 125, 119…)
-                </button>
-                <button
-                  type="button"
-                  onClick={startEmergencyReportForm}
-                  className="text-left rounded-xl border border-red-500/40 px-3 py-2 hover:bg-red-500/10"
-                >
-                  📋 Reportar accidente o situación grave (avisar a atoo)
-                </button>
-                <button
-                  type="button"
-                  onClick={startEmergencyAiChat}
-                  className="text-left rounded-xl border border-inherit px-3 py-2 hover:bg-[#1A1FE8]/10"
-                >
-                  🤖 Consultar manual de emergencia con IA
-                </button>
-              </div>
-            )}
-
-            {(showTopicPicker || topic === null) && topics.length > 0 && (
-              <div className="grid gap-2 pt-2">
-                <p className="text-xs text-gray-500">Elige el tema de tu consulta:</p>
-                {topics.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => startTopic(t.id)}
-                    className="text-left rounded-xl border border-inherit px-3 py-2 hover:bg-[#1A1FE8]/10 active:bg-[#1A1FE8]/20"
-                  >
-                    {t.emoji} {t.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <footer className="p-3 border-t border-inherit space-y-2">
+          <footer className="shrink-0 p-3 border-t border-inherit space-y-2">
             {topic === EMERGENCY_TOPIC_ID && emergencyPhase === 'report' && (
               <div className="space-y-2 text-sm">
                 <label className="block text-xs opacity-80">
@@ -599,49 +726,7 @@ export function DashboardSupportChat({ userId, openOnMount }: DashboardSupportCh
                     </button>
                   </div>
                 )}
-                <div className="flex gap-2">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*,video/*"
-                    className="hidden"
-                    onChange={(e) => onPickFile(e.target.files?.[0] ?? null)}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={loading}
-                    className="rounded-xl border border-inherit p-2 disabled:opacity-40"
-                    aria-label="Adjuntar foto o video"
-                  >
-                    <ImagePlus className="w-5 h-5" />
-                  </button>
-                  <input
-                    value={question}
-                    onChange={(e) => setQuestion(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') void handleSend();
-                    }}
-                    placeholder={
-                      topic === EMERGENCY_TOPIC_ID
-                        ? 'Pregunta de emergencia, foto o video…'
-                        : humanMode
-                          ? 'Mensaje o adjunto para el equipo…'
-                          : 'Pregunta, foto o video…'
-                    }
-                    className={`flex-1 rounded-xl border px-3 py-2 text-sm ${
-                      theme === 'dark' ? 'bg-white/5 border-blue-600/30' : 'border-gray-200'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    disabled={!canAsk}
-                    onClick={() => void handleSend()}
-                    className="rounded-xl bg-[#1A1FE8] text-white p-2 disabled:opacity-40"
-                  >
-                    <Send className="w-5 h-5" />
-                  </button>
-                </div>
+                {composeActions(false)}
               </>
             )}
             <div className="flex flex-wrap justify-between gap-2 text-xs">
@@ -676,15 +761,26 @@ export function DashboardSupportChat({ userId, openOnMount }: DashboardSupportCh
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 bg-[#1A1FE8] hover:bg-[#1519c4] text-white rounded-full shadow-2xl px-5 py-4 font-semibold"
-        aria-label="Abrir asistente atoo"
-      >
-        <MessageCircle className="w-7 h-7" />
-        {open ? 'Cerrar ayuda' : 'Ayuda IA'}
-      </button>
-    </div>
+      {!expanded && (
+        <div
+          className={`fixed inset-x-0 bottom-0 z-50 ${barSurface} shadow-[0_-4px_24px_rgba(0,0,0,0.08)]`}
+          style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))' }}
+        >
+          <div className="max-w-3xl mx-auto px-3 pt-2">
+            <button
+              type="button"
+              className="w-full text-left text-xs font-medium text-[#1A1FE8] py-1 mb-1"
+              onClick={expandAssistant}
+            >
+              Asistente atoo — ver conversación
+            </button>
+            {composeActions(true)}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
+
+/** @deprecated use DriverSupportAssistant */
+export const DashboardSupportChat = DriverSupportAssistant;

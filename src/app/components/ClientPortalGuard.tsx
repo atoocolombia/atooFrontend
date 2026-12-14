@@ -7,6 +7,7 @@ import {
   hasLocalApplicationInProgress,
   isApplicationCompleted,
 } from '../../lib/applicationProgress';
+import { DriverSupportAssistant } from './dashboard/DashboardSupportChat';
 
 interface ClientPortalGuardProps {
   children: ReactNode;
@@ -97,5 +98,15 @@ export function ClientPortalGuard({ children }: ClientPortalGuardProps) {
     return <Navigate to="/espera-entrega" replace />;
   }
 
-  return children;
+  return (
+    <>
+      <div
+        className="min-h-screen"
+        style={{ paddingBottom: 'var(--atoo-assistant-inset, 0px)' }}
+      >
+        {children}
+      </div>
+      <DriverSupportAssistant userId={user.id} />
+    </>
+  );
 }

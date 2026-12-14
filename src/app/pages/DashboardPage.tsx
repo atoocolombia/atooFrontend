@@ -16,7 +16,6 @@ import { VehicleView } from '../components/dashboard/VehicleView';
 import { PaymentsView } from '../components/dashboard/PaymentsView';
 import { DocumentsView } from '../components/dashboard/DocumentsView';
 import { InspectionsView } from '../components/dashboard/InspectionsView';
-import { DashboardSupportChat } from '../components/dashboard/DashboardSupportChat';
 import { TrainingVideosView } from '../components/dashboard/TrainingVideosView';
 import { NotificationBell } from '../components/dashboard/NotificationBell';
 import { ProfileSettingsView } from '../components/dashboard/ProfileSettingsView';
@@ -51,11 +50,6 @@ export function DashboardPage() {
   const [activeView, setActiveView] = useState(initialView);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const navigate = useNavigate();
-  const [openSupportFromPush] = useState(
-    () =>
-      searchParams.get('openSupportChat') === '1' ||
-      searchParams.get('openSupportChat') === 'true',
-  );
   const { theme } = useTheme();
   const { profile, loading: profileLoading, reload: reloadProfile } = useUserProfile();
   const { summary: paymentSummary } = useClientPaymentSummary();
@@ -90,16 +84,6 @@ export function DashboardPage() {
     }
   }, [searchParams, activeView]);
 
-  useEffect(() => {
-    if (!openSupportFromPush) return;
-    setSearchParams(
-      (prev) => {
-        prev.delete('openSupportChat');
-        return prev;
-      },
-      { replace: true },
-    );
-  }, [openSupportFromPush, setSearchParams]);
 
   const displayName = profile?.displayName ?? 'Usuario';
   const userEmail = profile?.email ?? '';
@@ -124,9 +108,6 @@ export function DashboardPage() {
     <div className={`min-h-screen flex transition-colors ${
       theme === 'dark' ? 'bg-[#06071A]' : 'bg-gray-50'
     }`}>
-      {/* Support Button */}
-      <DashboardSupportChat userId={profile?.id} openOnMount={openSupportFromPush} />
-
       {/* Sidebar */}
       <aside
         className={`fixed lg:static inset-y-0 left-0 z-[100] lg:z-40 w-[min(100vw,16rem)] lg:w-64 h-[100dvh] max-h-[100dvh] overflow-hidden lg:h-auto lg:max-h-none transform transition-all duration-300 ${
