@@ -1,4 +1,5 @@
 import { apiFetch, parseErrorResponse } from './http';
+import type { SupportChatAction } from './supportAssistantNav';
 
 export interface SupportTopic {
   id: number;
@@ -79,6 +80,7 @@ export async function askSupportChatWithMedia(payload: {
 }): Promise<{
   answer: string;
   sources: string[];
+  actions?: SupportChatAction[];
   sessionId?: string;
   status?: SupportChatSessionDto['status'];
   handoff?: boolean;
@@ -103,11 +105,13 @@ export async function askSupportChatWithMedia(payload: {
     status?: SupportChatSessionDto['status'];
     handoff?: boolean;
     session?: SupportChatSessionDto;
+    actions?: SupportChatAction[];
   };
   if (!res.ok) throw new Error(body.error ?? 'No se pudo enviar el archivo');
   return {
     answer: body.answer!,
     sources: body.sources ?? [],
+    actions: body.actions,
     sessionId: body.sessionId,
     status: body.status,
     handoff: body.handoff,
@@ -123,6 +127,7 @@ export async function askSupportChat(payload: {
 }): Promise<{
   answer: string;
   sources: string[];
+  actions?: SupportChatAction[];
   sessionId?: string;
   status?: SupportChatSessionDto['status'];
   handoff?: boolean;
@@ -141,11 +146,13 @@ export async function askSupportChat(payload: {
     status?: SupportChatSessionDto['status'];
     handoff?: boolean;
     session?: SupportChatSessionDto;
+    actions?: SupportChatAction[];
   };
   if (!res.ok) throw new Error(body.error ?? 'No se pudo obtener respuesta');
   return {
     answer: body.answer!,
     sources: body.sources ?? [],
+    actions: body.actions,
     sessionId: body.sessionId,
     status: body.status,
     handoff: body.handoff,

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useBodyScrollLock } from '../../../lib/useBodyScrollLock';
 import { buildWhatsAppSupportUrl } from '../../../lib/whatsappSupport';
@@ -36,6 +36,8 @@ import {
 } from '../../../lib/supportChatApi';
 import { SupportChatMarkdown } from '../../../lib/supportChatMarkdown';
 import { SupportChatAttachment } from '../../../lib/SupportChatAttachment';
+import type { SupportChatAction } from '../../../lib/supportAssistantNav';
+import { mergeSupportChatActions, parseSupportChatActions } from '../../../lib/supportChatActions';
 import {
   EMERGENCY_SITUATIONS,
   EMERGENCY_TOPIC_ID,
@@ -49,6 +51,7 @@ interface ChatMessage {
   role: 'bot' | 'user' | 'agent';
   text: string;
   attachment?: SupportChatAttachmentDto | null;
+  actions?: SupportChatAction[];
 }
 
 type DashboardSupportChatProps = {
@@ -58,11 +61,22 @@ type DashboardSupportChatProps = {
 };
 
 function mapServerMessages(messages: SupportChatMessageDto[]): ChatMessage[] {
-  return messages.map((m) => ({
-    role: m.role,
-    text: m.text,
-    attachment: m.attachment ?? null,
-  }));
+  return messages.map((m) => {
+    if (m.role === 'bot') {
+      const parsed = parseSupportChatActions(m.text);
+      return {
+        role: m.role,
+        text: parsed.text,
+        attachment: m.attachment ?? null,
+        actions: parsed.actions.length ? parsed.actions : undefined,
+      };
+    }
+    return {
+      role: m.role,
+      text: m.text,
+      attachment: m.attachment ?? null,
+    };
+  });
 }
 
 const ASSISTANT_BAR_INSET = 'calc(4.25rem + env(safe-area-inset-bottom, 0px))';
@@ -88,6 +102,7 @@ function topicAccentClass(topicId: number, theme: 'light' | 'dark'): string {
 
 export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupportChatProps) {
   const { theme } = useTheme();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [expanded, setExpanded] = useState(false);
   const [topics, setTopics] = useState<SupportTopic[]>(SUPPORT_TOPICS_FALLBACK);
@@ -412,7 +427,11 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
       } else {
         if (result.sessionId) setSessionId(result.sessionId);
         if (result.status) setChatStatus(result.status);
-        setMessages((prev) => [...prev, { role: 'bot', text: result.answer }]);
+        const merged = mergeSupportChatActions(result.answer, result.actions);
+        setMessages((prev) => [
+          ...prev,
+          { role: 'bot', text: merged.text, actions: merged.actions.length ? merged.actions : undefined },
+        ]);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al consultar la IA';
@@ -484,6 +503,13 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
     : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50';
 
   const expandAssistant = () => setExpanded(true);
+
+  const confirmNavigate = (action: SupportChatAction) => {
+    if (action.type !== 'navigate') return;
+    const ok = window.confirm(`¿Abrir «${action.label}» en el portal?`);
+    if (!ok) return;
+    navigate(action.href);
+  };
 
   const collapsedPlaceholder =
     topic === null
@@ -587,6 +613,24 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
           )}
           {m.role === 'bot' ? <SupportChatMarkdown text={m.text} /> : m.text}
           {m.attachment && <SupportChatAttachment attachment={m.attachment} />}
+          {m.role === 'bot' && m.actions && m.actions.length > 0 && (
+            <div className="flex flex-col gap-1.5 mt-2.5 pt-2 border-t border-black/10 dark:border-white/10">
+              {m.actions.map((action) => (
+                <button
+                  key={`${action.href}-${action.label}`}
+                  type="button"
+                  onClick={() => confirmNavigate(action)}
+                  className={`w-full text-left rounded-xl px-3 py-2 text-xs font-semibold border transition-colors ${
+                    isDark
+                      ? 'border-[#1A1FE8]/40 bg-[#1A1FE8]/15 hover:bg-[#1A1FE8]/25 text-white'
+                      : 'border-[#1A1FE8]/30 bg-[#1A1FE8]/5 hover:bg-[#1A1FE8]/10 text-[#1A1FE8]'
+                  }`}
+                >
+                  {action.label} →
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       ))}
       {loading && (
