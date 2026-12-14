@@ -222,9 +222,9 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
     if (userBubbleTimer.current) window.clearTimeout(userBubbleTimer.current);
   };
 
-  const confirmNavigate = (action: SupportChatAction) => {
+  const runNavigateAction = (action: SupportChatAction) => {
     if (action.type !== 'navigate') return;
-    if (!window.confirm(`¿Abrir «${action.label}» en el portal?`)) return;
+    dismissFloat();
     navigate(action.href);
   };
 
@@ -488,7 +488,7 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
                     <button
                       key={`${action.href}-${action.label}`}
                       type="button"
-                      onClick={() => confirmNavigate(action)}
+                      onClick={() => runNavigateAction(action)}
                       className="mt-2 w-full text-left rounded-xl border border-[#1A1FE8]/30 bg-[#1A1FE8]/5 px-3 py-2 text-xs font-semibold text-[#1A1FE8]"
                     >
                       {action.label} →
