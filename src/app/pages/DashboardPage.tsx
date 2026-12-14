@@ -10,6 +10,7 @@ import {
   Loader2,
   Wrench,
   GraduationCap,
+  Bot,
 } from 'lucide-react';
 import { ProgressView } from '../components/dashboard/ProgressView';
 import { VehicleView } from '../components/dashboard/VehicleView';
@@ -26,6 +27,7 @@ import { clearUserSession } from '../../lib/authRouting';
 import { useUserProfile } from '../../lib/useUserProfile';
 import { useClientPaymentSummary } from '../../lib/clientPaymentsApi';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
+import { SupportChatHistoryView } from '../components/dashboard/SupportChatHistoryView';
 
 const mobileSidebarScrollStyle = { WebkitOverflowScrolling: 'touch' as const };
 
@@ -35,6 +37,7 @@ const menuItems = [
   { id: 'payments', label: 'Pagos', icon: CreditCard },
   { id: 'inspections', label: 'Revisiones', icon: Wrench },
   { id: 'documents', label: 'Documentos', icon: FileText },
+  { id: 'assistant', label: 'Asistente', icon: Bot },
   { id: 'training', label: 'Capacitaciones', icon: GraduationCap },
   { id: 'settings', label: 'Configuración', icon: Settings },
 ];
@@ -314,6 +317,7 @@ export function DashboardPage() {
           {activeView === 'inspections' && <InspectionsView />}
           {activeView === 'documents' && <DocumentsView clientName={displayName} />}
           {activeView === 'training' && <TrainingVideosView />}
+          {activeView === 'assistant' && <SupportChatHistoryView />}
           {activeView === 'settings' && (
             <ProfileSettingsView
               profile={profile}

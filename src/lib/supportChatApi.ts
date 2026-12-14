@@ -46,10 +46,49 @@ export type SupportChatSessionDto = {
   emergencyReported?: boolean;
 };
 
-export async function fetchSupportChatSession(): Promise<SupportChatSessionDto | null> {
-  const res = await apiFetch('/api/v1/support/chat/session');
+export type SupportChatSessionSummaryDto = {
+  id: string;
+  status: SupportChatSessionDto['status'];
+  topic: number | null;
+  topicLabel?: string;
+  updatedAt: string;
+  createdAt: string;
+  preview: string;
+  messageCount: number;
+};
+
+export async function fetchSupportChatSession(
+  sessionId?: string,
+): Promise<SupportChatSessionDto | null> {
+  const q = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : '';
+  const res = await apiFetch(`/api/v1/support/chat/session${q}`);
   if (!res.ok) throw new Error('No se pudo cargar la conversación');
   const body = (await res.json()) as { session: SupportChatSessionDto | null };
+  return body.session;
+}
+
+export async function fetchSupportChatSessions(): Promise<SupportChatSessionSummaryDto[]> {
+  const res = await apiFetch('/api/v1/support/chat/sessions');
+  if (!res.ok) throw new Error('No se pudo cargar el historial');
+  const body = (await res.json()) as { sessions: SupportChatSessionSummaryDto[] };
+  return body.sessions ?? [];
+}
+
+export async function createSupportChatSession(): Promise<SupportChatSessionDto> {
+  const res = await apiFetch('/api/v1/support/chat/sessions/new', { method: 'POST' });
+  if (!res.ok) throw new Error(await parseErrorResponse(res));
+  const body = (await res.json()) as { session: SupportChatSessionDto };
+  if (!body.session) throw new Error('No se creó la conversación');
+  return body.session;
+}
+
+export async function resumeSupportChatSession(sessionId: string): Promise<SupportChatSessionDto> {
+  const res = await apiFetch(`/api/v1/support/chat/sessions/${encodeURIComponent(sessionId)}/resume`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error(await parseErrorResponse(res));
+  const body = (await res.json()) as { session: SupportChatSessionDto };
+  if (!body.session) throw new Error('No se pudo reanudar la conversación');
   return body.session;
 }
 
@@ -72,7 +111,7 @@ export async function setSupportChatTopic(payload: {
 }
 
 export async function askSupportChatWithMedia(payload: {
-  topic: number;
+  topic?: number;
   question: string;
   sessionId?: string;
   requestHuman?: boolean;
@@ -88,7 +127,7 @@ export async function askSupportChatWithMedia(payload: {
 }> {
   const form = new FormData();
   form.append('file', payload.file);
-  form.append('topic', String(payload.topic));
+  if (payload.topic != null) form.append('topic', String(payload.topic));
   if (payload.question.trim()) form.append('question', payload.question.trim());
   if (payload.sessionId) form.append('sessionId', payload.sessionId);
   if (payload.requestHuman) form.append('requestHuman', '1');
@@ -120,7 +159,7 @@ export async function askSupportChatWithMedia(payload: {
 }
 
 export async function askSupportChat(payload: {
-  topic: number;
+  topic?: number;
   question: string;
   sessionId?: string;
   requestHuman?: boolean;

@@ -8,6 +8,7 @@ import {
   isApplicationCompleted,
 } from '../../lib/applicationProgress';
 import { DriverSupportAssistant } from './dashboard/DashboardSupportChat';
+import { SupportAssistantProvider } from '../contexts/SupportAssistantContext';
 
 interface ClientPortalGuardProps {
   children: ReactNode;
@@ -99,7 +100,7 @@ export function ClientPortalGuard({ children }: ClientPortalGuardProps) {
   }
 
   return (
-    <>
+    <SupportAssistantProvider>
       <div
         className="min-h-screen"
         style={{ paddingBottom: 'var(--atoo-assistant-inset, 0px)' }}
@@ -107,6 +108,6 @@ export function ClientPortalGuard({ children }: ClientPortalGuardProps) {
         {children}
       </div>
       <DriverSupportAssistant userId={user.id} />
-    </>
+    </SupportAssistantProvider>
   );
 }
