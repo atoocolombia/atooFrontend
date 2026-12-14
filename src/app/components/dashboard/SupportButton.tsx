@@ -10,7 +10,10 @@ export function SupportButton() {
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-40">
+    <div
+      className="fixed right-4 z-30 max-md:hidden [html[data-atoo-assistant-expanded]_&]:hidden"
+      style={{ bottom: 'calc(var(--atoo-assistant-inset, 5.5rem) + 1rem)' }}
+    >
       <button
         type="button"
         onClick={handleSupportClick}
