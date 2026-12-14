@@ -7,10 +7,17 @@ import {
   createSupportChatSession,
   fetchSupportChatSession,
   fetchSupportChatSessions,
+  isHumanSupportChatStatus,
   resumeSupportChatSession,
+  returnSupportChatToAssistant,
   type SupportChatMessageDto,
+  type SupportChatSessionDto,
   type SupportChatSessionSummaryDto,
 } from '../../../lib/supportChatApi';
+import {
+  supportChatStatusBadgeClass,
+  supportChatStatusLabel,
+} from '../../../lib/supportChatSessionStatus';
 import { parseSupportChatActions } from '../../../lib/supportChatActions';
 import { SupportChatMarkdown } from '../../../lib/supportChatMarkdown';
 
@@ -66,6 +73,7 @@ export function SupportChatHistoryView() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [messages, setMessages] = useState<SupportChatMessageDto[]>([]);
   const [detailTopic, setDetailTopic] = useState<string | null>(null);
+  const [detailStatus, setDetailStatus] = useState<SupportChatSessionDto['status'] | null>(null);
 
   const loadList = useCallback(async () => {
     setLoadingList(true);
@@ -91,6 +99,7 @@ export function SupportChatHistoryView() {
       setActiveSessionId(session.id);
       setSessionSnapshot(session);
       setMessages(session.messages);
+      setDetailStatus(session.status);
       setDetailTopic(
         sessions.find((s) => s.id === id)?.topicLabel ??
           (session.topic ? `Tema ${session.topic}` : 'Asistente'),
@@ -115,6 +124,7 @@ export function SupportChatHistoryView() {
       setSessionSnapshot(session);
       setMessages([]);
       setDetailTopic('Nueva conversación');
+      setDetailStatus(session.status);
       bumpHistoryRefresh();
       await loadList();
     } finally {
@@ -175,8 +185,15 @@ export function SupportChatHistoryView() {
                           }`}
                         >
                           <span className="flex-1 min-w-0">
-                            <span className="block text-sm font-medium truncate">
-                              {s.topicLabel ?? 'Asistente'} · {s.messageCount} mensajes
+                            <span className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm font-medium truncate">
+                                {s.topicLabel ?? 'Asistente'} · {s.messageCount} mensajes
+                              </span>
+                              <span
+                                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${supportChatStatusBadgeClass(s.status, isDark)}`}
+                              >
+                                {supportChatStatusLabel(s.status)}
+                              </span>
                             </span>
                             <span className="block text-xs opacity-60 truncate">{s.preview}</span>
                           </span>
@@ -194,9 +211,42 @@ export function SupportChatHistoryView() {
         <div
           className={`rounded-2xl border p-4 min-h-[280px] flex flex-col ${isDark ? 'border-gray-700 bg-gray-900/50' : 'border-gray-200 bg-white'}`}
         >
-          <h2 className="font-semibold mb-3 text-sm">
-            {selectedId ? detailTopic ?? 'Conversación' : 'Selecciona una conversación'}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 className="font-semibold text-sm">
+              {selectedId ? detailTopic ?? 'Conversación' : 'Selecciona una conversación'}
+            </h2>
+            {selectedId && detailStatus && (
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${supportChatStatusBadgeClass(detailStatus, isDark)}`}
+              >
+                {supportChatStatusLabel(detailStatus)}
+              </span>
+            )}
+          </div>
+          {selectedId && isHumanSupportChatStatus(detailStatus ?? undefined) && (
+            <button
+              type="button"
+              className="mb-3 w-full rounded-xl border border-[#1A1FE8]/40 bg-[#1A1FE8]/10 text-[#1A1FE8] text-xs font-semibold py-2"
+              onClick={() => {
+                void (async () => {
+                  setDetailLoading(true);
+                  try {
+                    const session = await returnSupportChatToAssistant({ sessionId: selectedId });
+                    setActiveSessionId(session.id);
+                    setSessionSnapshot(session);
+                    setMessages(session.messages);
+                    setDetailStatus(session.status);
+                    bumpHistoryRefresh();
+                    await loadList();
+                  } finally {
+                    setDetailLoading(false);
+                  }
+                })();
+              }}
+            >
+              Volver al asistente automático
+            </button>
+          )}
           {detailLoading ? (
             <p className="text-sm text-gray-500 flex items-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" /> Abriendo…

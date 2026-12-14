@@ -1,5 +1,5 @@
 import { Bot, ImagePlus, Loader2, MessageCircle, Mic, Send, UserRound, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useSupportAssistant } from '../../contexts/SupportAssistantContext';
@@ -9,6 +9,7 @@ import {
   askSupportChatWithMedia,
   fetchSupportChatSession,
   isHumanSupportChatStatus,
+  returnSupportChatToAssistant,
   requestSupportHumanChat,
   type SupportChatAttachmentDto,
   type SupportChatMessageDto,
@@ -38,9 +39,6 @@ type DashboardSupportChatProps = {
   userId?: string;
   openOnMount?: boolean;
 };
-
-const BAR_INSET = 'calc(4.25rem + env(safe-area-inset-bottom, 0px))';
-const FLOAT_INSET = 'calc(11rem + env(safe-area-inset-bottom, 0px))';
 
 function mapServerMessages(messages: SupportChatMessageDto[]): ChatMessage[] {
   return messages.map((m) => {
@@ -87,8 +85,11 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
   const [floatMessage, setFloatMessage] = useState<ChatMessage | null>(null);
   const [showThinking, setShowThinking] = useState(false);
   const [emergencyFormOpen, setEmergencyFormOpen] = useState(false);
+  const [handoffConfirmOpen, setHandoffConfirmOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const floatStackRef = useRef<HTMLDivElement>(null);
   const userBubbleTimer = useRef<number | null>(null);
 
   const isDark = theme === 'dark';
@@ -148,13 +149,31 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
     );
   }, [searchParams, setSearchParams, navigate]);
 
-  useEffect(() => {
+  const updateAssistantInsets = useCallback(() => {
+    const barH = barRef.current?.getBoundingClientRect().height ?? 0;
+    const floatH = floatVisible ? floatStackRef.current?.getBoundingClientRect().height ?? 0 : 0;
+    const safe = 8;
+    const barPx = Math.max(barH, 68);
+    document.documentElement.style.setProperty('--atoo-assistant-bar-height', `${Math.ceil(barPx)}px`);
     document.documentElement.style.setProperty(
       '--atoo-assistant-inset',
-      floatVisible ? FLOAT_INSET : BAR_INSET,
+      `${Math.ceil(barPx + floatH + safe)}px`,
     );
-    return () => document.documentElement.style.removeProperty('--atoo-assistant-inset');
   }, [floatVisible]);
+
+  useLayoutEffect(() => {
+    updateAssistantInsets();
+    const ro = new ResizeObserver(() => updateAssistantInsets());
+    if (barRef.current) ro.observe(barRef.current);
+    if (floatStackRef.current) ro.observe(floatStackRef.current);
+    window.addEventListener('resize', updateAssistantInsets);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updateAssistantInsets);
+      document.documentElement.style.removeProperty('--atoo-assistant-bar-height');
+      document.documentElement.style.removeProperty('--atoo-assistant-inset');
+    };
+  }, [updateAssistantInsets, floatVisible, showThinking, floatMessage, ephemeralUser, handoffConfirmOpen]);
 
   useEffect(() => {
     void fetchSupportEmergencyInfo()
@@ -172,6 +191,9 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
         if (last && last.role !== 'user') {
           setFloatMessage(last);
           setShowThinking(false);
+        }
+        if (!isHumanSupportChatStatus(s.status)) {
+          setHandoffConfirmOpen(false);
         }
       });
     }, 5000);
@@ -283,8 +305,32 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
     }
   };
 
-  const handleRequestHuman = async () => {
+  const handleReturnToAssistant = async (newConversation: boolean) => {
     if (loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const session = await returnSupportChatToAssistant({
+        sessionId: sessionId ?? activeSessionId ?? undefined,
+        newConversation,
+      });
+      applySession(session);
+      setHandoffConfirmOpen(false);
+      bumpHistoryRefresh();
+      const mapped = mapServerMessages(session.messages);
+      const last = mapped[mapped.length - 1];
+      if (last && last.role !== 'user') showBotFloat(last);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'No se pudo volver al asistente';
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRequestHuman = async () => {
+    if (loading || humanMode) return;
+    setHandoffConfirmOpen(false);
     setLoading(true);
     setError(null);
     setShowThinking(true);
@@ -293,6 +339,7 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
         sessionId: sessionId ?? activeSessionId ?? undefined,
       });
       applySession(result.session);
+      bumpHistoryRefresh();
       showBotFloat({ role: 'bot', text: result.answer });
     } catch {
       try {
@@ -302,6 +349,7 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
           requestHuman: true,
         });
         if (result.session) applySession(result.session);
+        bumpHistoryRefresh();
         showBotFloat({ role: 'bot', text: result.answer });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'No se pudo solicitar atención humana';
@@ -375,9 +423,15 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
 
       <div
         className="fixed inset-x-0 z-[48] pointer-events-none px-3 md:px-0 md:left-auto md:right-4 md:max-w-md md:w-full"
-        style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom, 0px))' }}
+        style={{
+          bottom:
+            'calc(var(--atoo-assistant-bar-height, 5.5rem) + 0.75rem + env(safe-area-inset-bottom, 0px) * 0)',
+        }}
       >
-        <div className="max-w-3xl mx-auto md:ml-auto md:mr-0 space-y-2 pointer-events-auto">
+        <div
+          ref={floatStackRef}
+          className="max-w-3xl mx-auto md:ml-auto md:mr-0 space-y-2 pointer-events-auto"
+        >
           {ephemeralUser && (
             <div className="flex justify-end">
               <div className="max-w-[88%] rounded-2xl rounded-br-md px-3.5 py-2.5 text-sm bg-gradient-to-br from-[#1A1FE8] to-[#3D42F0] text-white shadow-lg">
@@ -392,16 +446,29 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
                 type="button"
                 aria-label="Cerrar respuesta"
                 onClick={dismissFloat}
-                className={`absolute top-2 right-2 rounded-lg p-1.5 ${iconBtn} border`}
+                className={`absolute top-2 right-2 z-10 rounded-lg p-1.5 ${iconBtn} border`}
               >
                 <X className="w-4 h-4" />
               </button>
               <div className="flex items-center gap-2 pr-8 mb-1">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#1A1FE8] to-[#3D42F0] text-white">
-                  <Bot className="w-4 h-4" />
+                <div
+                  className={`flex h-8 w-8 items-center justify-center rounded-xl text-white ${
+                    floatMessage?.role === 'agent'
+                      ? 'bg-emerald-600'
+                      : 'bg-gradient-to-br from-[#1A1FE8] to-[#3D42F0]'
+                  }`}
+                >
+                  {floatMessage?.role === 'agent' ? (
+                    <UserRound className="w-4 h-4" />
+                  ) : (
+                    <Bot className="w-4 h-4" />
+                  )}
                 </div>
-                <span className="font-semibold text-xs">Asistente atoo</span>
+                <span className="font-semibold text-xs">
+                  {floatMessage?.role === 'agent' ? 'Equipo atoo' : 'Asistente atoo'}
+                </span>
               </div>
+              <div className="max-h-[min(42vh,16rem)] overflow-y-auto overscroll-contain pr-1 -mr-1">
               {showThinking ? (
                 <p className="flex items-center gap-2 text-gray-500 py-2">
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -430,6 +497,7 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
                   {emergencyMenu}
                 </>
               ) : null}
+              </div>
             </div>
           )}
         </div>
@@ -516,10 +584,72 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
       )}
 
       <div
+        ref={barRef}
         className={`fixed inset-x-0 bottom-0 z-50 ${barSurface} shadow-[0_-4px_24px_rgba(0,0,0,0.08)]`}
         style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))' }}
       >
         <div className="max-w-3xl mx-auto px-3 pt-2 space-y-2">
+          {humanMode && (
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] ${
+                isDark
+                  ? 'border-amber-600/40 bg-amber-950/30 text-amber-100'
+                  : 'border-amber-200 bg-amber-50 text-amber-950'
+              }`}
+            >
+              <span className="font-semibold">Hablando con el equipo</span>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void handleReturnToAssistant(false)}
+                  className={`rounded-lg border px-2.5 py-1 font-semibold ${
+                    isDark ? 'border-amber-500/50 hover:bg-amber-900/40' : 'border-amber-300 bg-white hover:bg-amber-100/80'
+                  }`}
+                >
+                  Volver al asistente
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void handleReturnToAssistant(true)}
+                  className="rounded-lg border border-transparent px-2 py-1 font-medium opacity-80 underline"
+                >
+                  Nueva conversación IA
+                </button>
+              </div>
+            </div>
+          )}
+
+          {handoffConfirmOpen && !humanMode && (
+            <div
+              className={`rounded-xl border px-3 py-2.5 text-xs space-y-2 ${
+                isDark ? 'border-gray-600 bg-gray-800/90' : 'border-gray-200 bg-gray-50'
+              }`}
+            >
+              <p>
+                Un miembro del equipo atoo leerá esta conversación y responderá aquí. ¿Confirmas que quieres
+                atención humana?
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHandoffConfirmOpen(false)}
+                  className={`rounded-lg border px-3 py-1.5 font-medium ${secondaryBtn}`}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void handleRequestHuman()}
+                  className="rounded-lg bg-[#1A1FE8] text-white px-3 py-1.5 font-semibold"
+                >
+                  Sí, hablar con el equipo
+                </button>
+              </div>
+            </div>
+          )}
           {pendingFile && pendingPreviewUrl && (
             <div className="relative rounded-xl border border-inherit p-2">
               {pendingFile.type.startsWith('video/') ? (
@@ -586,8 +716,8 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
             </button>
             <button
               type="button"
-              disabled={loading}
-              onClick={() => void handleRequestHuman()}
+              disabled={loading || humanMode}
+              onClick={() => setHandoffConfirmOpen(true)}
               className={`rounded-xl border px-2 py-2 text-[11px] font-medium leading-tight disabled:opacity-50 ${secondaryBtn}`}
             >
               <UserRound className="w-3.5 h-3.5 inline mr-0.5" />

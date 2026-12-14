@@ -199,6 +199,21 @@ export async function askSupportChat(payload: {
   };
 }
 
+export async function returnSupportChatToAssistant(payload: {
+  sessionId?: string;
+  newConversation?: boolean;
+}): Promise<SupportChatSessionDto> {
+  const res = await apiFetch('/api/v1/support/chat/return-to-assistant', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseErrorResponse(res));
+  const body = (await res.json()) as { session?: SupportChatSessionDto };
+  if (!body.session) throw new Error('No se pudo volver al asistente');
+  return body.session;
+}
+
 export async function requestSupportHumanChat(payload: {
   sessionId?: string;
   topic?: number;
