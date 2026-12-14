@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { stripSupportChatActionMarkers } from './supportChatActions';
 
 /** Convierte viñetas markdown (* ) y **negrilla** en texto legible en el chat. */
 function normalizeListMarkers(text: string): string {
@@ -35,7 +36,7 @@ function renderInlineBold(text: string, keyPrefix: string): ReactNode[] {
 }
 
 export function SupportChatMarkdown({ text }: { text: string }) {
-  const normalized = normalizeListMarkers(text);
+  const normalized = normalizeListMarkers(stripSupportChatActionMarkers(text));
   const lines = normalized.split('\n');
 
   return (

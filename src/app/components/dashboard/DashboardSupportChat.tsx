@@ -18,7 +18,11 @@ import {
 import { SupportChatMarkdown } from '../../../lib/supportChatMarkdown';
 import { SupportChatAttachment } from '../../../lib/SupportChatAttachment';
 import type { SupportChatAction } from '../../../lib/supportAssistantNav';
-import { mergeSupportChatActions, parseSupportChatActions } from '../../../lib/supportChatActions';
+import {
+  mergeSupportChatActions,
+  parseSupportChatActions,
+  stripSupportChatActionMarkers,
+} from '../../../lib/supportChatActions';
 import {
   EMERGENCY_SITUATIONS,
   EMERGENCY_TOPIC_ID,
@@ -40,6 +44,15 @@ type DashboardSupportChatProps = {
   openOnMount?: boolean;
 };
 
+function botFloatFromAnswer(answer: string, actions?: SupportChatAction[]): ChatMessage {
+  const merged = mergeSupportChatActions(answer, actions);
+  return {
+    role: 'bot',
+    text: merged.text,
+    actions: merged.actions.length ? merged.actions : undefined,
+  };
+}
+
 function mapServerMessages(messages: SupportChatMessageDto[]): ChatMessage[] {
   return messages.map((m) => {
     if (m.role === 'bot') {
@@ -50,6 +63,9 @@ function mapServerMessages(messages: SupportChatMessageDto[]): ChatMessage[] {
         attachment: m.attachment ?? null,
         actions: parsed.actions.length ? parsed.actions : undefined,
       };
+    }
+    if (m.role === 'agent') {
+      return { role: m.role, text: stripSupportChatActionMarkers(m.text), attachment: m.attachment ?? null };
     }
     return { role: m.role, text: m.text, attachment: m.attachment ?? null };
   });
@@ -340,7 +356,7 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
       });
       applySession(result.session);
       bumpHistoryRefresh();
-      showBotFloat({ role: 'bot', text: result.answer });
+      showBotFloat(botFloatFromAnswer(result.answer));
     } catch {
       try {
         const result = await askSupportChat({
@@ -350,7 +366,7 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
         });
         if (result.session) applySession(result.session);
         bumpHistoryRefresh();
-        showBotFloat({ role: 'bot', text: result.answer });
+        showBotFloat(botFloatFromAnswer(result.answer));
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'No se pudo solicitar atención humana';
         showBotFloat({ role: 'bot', text: msg });

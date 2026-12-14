@@ -178,6 +178,39 @@ export function WalletCarteraPaymentsView({ account, onReload, loadError, refres
   const wompiPollActive = wompiPollUntilMs > Date.now() || pendingWompi.length > 0;
 
   useEffect(() => {
+    const open = searchParams.get('payOpen') === '1';
+    const rawAmount = searchParams.get('payAmount');
+    if (!open && !rawAmount) return;
+    let amount: number | null = null;
+    if (rawAmount) {
+      const n = Number.parseInt(rawAmount, 10);
+      if (Number.isFinite(n) && n > 0) {
+        amount = hasDebt ? Math.min(n, account.totalPendingCop) : n;
+      }
+    }
+
+    setPayStep('choose');
+    setPayMode(amount != null ? 'other' : hasDebt ? 'total' : 'other');
+    if (amount != null) {
+      setPartialCop(String(amount));
+    } else {
+      setPartialCop('');
+    }
+    setWompiSession(null);
+    setWompiError(null);
+
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('payOpen');
+        next.delete('payAmount');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searchParams, setSearchParams, account.totalPendingCop, hasDebt]);
+
+  useEffect(() => {
     const isReturn = searchParams.get('wompi') === 'return';
     if (!isReturn) {
       handledWompiReturn.current = false;
