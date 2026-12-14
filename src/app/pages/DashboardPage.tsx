@@ -1,17 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import {
-  LayoutDashboard,
-  Car,
-  CreditCard,
-  FileText,
-  Settings,
-  LogOut,
-  Loader2,
-  Wrench,
-  GraduationCap,
-  Bot,
-} from 'lucide-react';
+import { Loader2, LogOut } from 'lucide-react';
 import { ProgressView } from '../components/dashboard/ProgressView';
 import { VehicleView } from '../components/dashboard/VehicleView';
 import { PaymentsView } from '../components/dashboard/PaymentsView';
@@ -28,29 +17,27 @@ import { useUserProfile } from '../../lib/useUserProfile';
 import { useClientPaymentSummary } from '../../lib/clientPaymentsApi';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 import { SupportChatHistoryView } from '../components/dashboard/SupportChatHistoryView';
+import {
+  getClientDashboardViewIds,
+  getVisibleDashboardMenuItems,
+  isCanonicalDashboardView,
+  isClientPortalProgressTabVisible,
+  resolveDashboardViewFromQuery,
+  type ClientDashboardViewId,
+} from '../../lib/clientPortalDashboardConfig';
 
 const mobileSidebarScrollStyle = { WebkitOverflowScrolling: 'touch' as const };
 
-const menuItems = [
-  { id: 'progress', label: 'Mi Progreso', icon: LayoutDashboard },
-  { id: 'vehicle', label: 'Mi Vehículo', icon: Car },
-  { id: 'payments', label: 'Pagos', icon: CreditCard },
-  { id: 'inspections', label: 'Revisiones', icon: Wrench },
-  { id: 'documents', label: 'Documentos', icon: FileText },
-  { id: 'assistant', label: 'Asistente', icon: Bot },
-  { id: 'training', label: 'Capacitaciones', icon: GraduationCap },
-  { id: 'settings', label: 'Configuración', icon: Settings },
-];
-
-const CLIENT_VIEW_IDS = new Set(menuItems.map((item) => item.id));
+const menuItems = getVisibleDashboardMenuItems();
+const CLIENT_VIEW_IDS = getClientDashboardViewIds();
 
 export function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialView = useMemo(() => {
-    const fromQuery = searchParams.get('view');
-    return fromQuery && CLIENT_VIEW_IDS.has(fromQuery) ? fromQuery : 'progress';
-  }, [searchParams]);
-  const [activeView, setActiveView] = useState(initialView);
+  const initialView = useMemo(
+    () => resolveDashboardViewFromQuery(searchParams.get('view')),
+    [searchParams],
+  );
+  const [activeView, setActiveView] = useState<ClientDashboardViewId>(initialView);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const navigate = useNavigate();
   const { theme } = useTheme();
@@ -62,14 +49,15 @@ export function DashboardPage() {
   const setClientView = useCallback(
     (viewId: string) => {
       if (!CLIENT_VIEW_IDS.has(viewId)) return;
-      setActiveView(viewId);
+      const nextView = viewId as ClientDashboardViewId;
+      setActiveView(nextView);
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
-          if (viewId === 'progress') {
+          if (isCanonicalDashboardView(nextView)) {
             next.delete('view');
           } else {
-            next.set('view', viewId);
+            next.set('view', nextView);
           }
           return next;
         },
@@ -81,12 +69,26 @@ export function DashboardPage() {
 
   useEffect(() => {
     const fromQuery = searchParams.get('view');
-    const resolved = fromQuery && CLIENT_VIEW_IDS.has(fromQuery) ? fromQuery : 'progress';
+    const legacyProgress = fromQuery === 'progress' && !isClientPortalProgressTabVisible();
+    const resolved = resolveDashboardViewFromQuery(fromQuery);
     if (resolved !== activeView) {
       setActiveView(resolved);
     }
-  }, [searchParams, activeView]);
-
+    if (legacyProgress || (fromQuery && !CLIENT_VIEW_IDS.has(fromQuery))) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (isCanonicalDashboardView(resolved)) {
+            next.delete('view');
+          } else {
+            next.set('view', resolved);
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  }, [searchParams, activeView, setSearchParams]);
 
   const displayName = profile?.displayName ?? 'Usuario';
   const userEmail = profile?.email ?? '';
@@ -197,6 +199,7 @@ export function DashboardPage() {
               return (
                 <button
                   key={item.id}
+                  type="button"
                   onClick={() => {
                     setClientView(item.id);
                     setIsSidebarOpen(false);
@@ -283,6 +286,7 @@ export function DashboardPage() {
                 <p className="text-sm text-red-100">Tu pago está muy retrasado. Realiza el pago inmediatamente para evitar el apagado remoto.</p>
               </div>
               <button
+                type="button"
                 onClick={() => setClientView('payments')}
                 className="px-6 py-2 bg-white text-red-600 rounded-lg font-bold hover:bg-red-50 transition-colors"
               >
@@ -301,6 +305,7 @@ export function DashboardPage() {
                 <p className="text-sm text-orange-100">Tu cuota mensual está vencida. Evita cargos adicionales y paga lo antes posible.</p>
               </div>
               <button
+                type="button"
                 onClick={() => setClientView('payments')}
                 className="px-6 py-2 bg-white text-orange-600 rounded-lg font-bold hover:bg-orange-50 transition-colors"
               >
