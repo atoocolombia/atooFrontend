@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAuthToken } from './authTokenStorage';
-import { getApiBase } from './http';
+import { isStagingHost } from './appEnv';
+import { getApiBase, normalizeApiBase } from './http';
 import {
   fetchGeminiLivePublicConfig,
   type GeminiLivePublicConfig,
@@ -12,10 +13,22 @@ const OUTPUT_SAMPLE_RATE = 24_000;
 const INPUT_SAMPLE_RATE = 16_000;
 const CONNECT_TIMEOUT_MS = 20_000;
 
-/** Misma base que REST: localhost → proxy Vite `/api`; dev con VITE_API_URL → Railway staging (sin Vercel). */
-export function buildSupportVoiceWebSocketUrl(path: string): string {
+/**
+ * Base HTTP para el WebSocket de voz (siempre el backend con proxy Live, no el dominio Vercel del front).
+ */
+export function resolveSupportVoiceApiBase(config: GeminiLivePublicConfig | null): string {
+  const fromHealth = config?.apiBaseUrl?.trim();
+  if (fromHealth) return normalizeApiBase(fromHealth);
+  return getApiBase();
+}
+
+/** Misma base que REST; en staging.atoo.io evita `wss://staging.atoo.io` (Vercel no reenvía WS). */
+export function buildSupportVoiceWebSocketUrl(
+  path: string,
+  apiBaseOverride?: string,
+): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const base = getApiBase();
+  const base = apiBaseOverride?.trim() ? normalizeApiBase(apiBaseOverride) : getApiBase();
   let wsUrl: string;
   if (base) {
     const url = new URL(base);
@@ -80,7 +93,7 @@ function pcm16Base64ToFloat32(b64: string): Float32Array {
 function endedReasonToMessage(reason: string): string {
   switch (reason) {
     case 'upstream_error':
-      return 'El proveedor de voz cerró la sesión. Revisa créditos Gemini Live y el modelo en el backend.';
+      return 'El proveedor de voz rechazó la sesión. Revisa GEMINI_LIVE_MODEL (en AI Studio usa gemini-3.8-live si 2.5 native audio devuelve 1008).';
     case 'upstream_closed':
     case 'upstream_socket':
       return 'Se perdió la conexión con el servidor de voz. Intenta de nuevo.';
@@ -112,6 +125,14 @@ function describeWebSocketClose(input: {
     if (!input.proxyReady) {
       return 'El proxy de voz no está activo en el backend que usa este front (GEMINI_LIVE_PROXY_ENABLED).';
     }
+    if (
+      typeof window !== 'undefined' &&
+      isStagingHost() &&
+      !getApiBase() &&
+      input.wsUrl.includes(window.location.host)
+    ) {
+      return 'La voz no puede usar el dominio del front (staging.atoo.io). Define VITE_API_URL al backend Railway o despliega backend con PUBLIC_API_BASE_URL.';
+    }
     if (import.meta.env.DEV) {
       const base = getApiBase();
       if (!base) {
@@ -137,7 +158,7 @@ type ServerMessage =
   | { type: 'audio'; data: string }
   | { type: 'navigate'; href: string; label?: string | null }
   | { type: 'error'; message?: string; code?: string }
-  | { type: 'ended'; reason?: string };
+  | { type: 'ended'; reason?: string; detail?: string };
 
 export function useSupportVoiceLive(input: {
   disabled?: boolean;
@@ -297,7 +318,8 @@ export function useSupportVoiceLive(input: {
 
     setPhase('connecting');
     const path = config?.voiceWebSocketPath ?? '/api/v1/support/voice/live';
-    const url = buildSupportVoiceWebSocketUrl(path);
+    const voiceApiBase = resolveSupportVoiceApiBase(config);
+    const url = buildSupportVoiceWebSocketUrl(path, voiceApiBase);
     if (import.meta.env.DEV) {
       console.info('[support-voice] WebSocket →', url.replace(/token=[^&]+/, 'token=…'));
     }
@@ -362,7 +384,9 @@ export function useSupportVoiceLive(input: {
           tearDownSocket();
           setPhase('off');
         } else {
-          reportFailure(endedReasonToMessage(reason));
+          const detail = msg.detail?.trim();
+          const base = endedReasonToMessage(reason);
+          reportFailure(detail && !base.includes(detail) ? `${base} ${detail}` : base);
         }
       }
     };
