@@ -8,8 +8,6 @@ const RAILWAY_API =
 
 const DEMO_EMAIL = 'cliente@gmail.com';
 const DEMO_ID_DOCUMENT = '1012345678';
-const DEMO_CUOTA = 50_000;
-const DEMO_CUOTAS = 26;
 
 function readToken(req) {
   const header = req.headers.authorization ?? '';
@@ -232,12 +230,6 @@ export default async function handler(req, res) {
     let installmentPlan = false;
     let weeklyPaymentCop = 207_000;
     let planInstallments = 260;
-
-    if (email.toLowerCase() === DEMO_EMAIL) {
-      installmentPlan = true;
-      weeklyPaymentCop = DEMO_CUOTA;
-      planInstallments = DEMO_CUOTAS;
-    }
 
     try {
       const planRes = await client.query(
