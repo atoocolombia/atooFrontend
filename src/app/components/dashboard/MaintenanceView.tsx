@@ -137,19 +137,23 @@ export function MaintenanceView() {
             {next.dueByKm != null && (
               <li>
                 {next.kmRemaining != null && next.kmRemaining > 0
-                  ? `Faltan ${formatKm(next.kmRemaining)} para ${formatKm(next.dueByKm)}`
-                  : next.overdue
-                    ? `Ya alcanzaste o superaste ${formatKm(next.dueByKm)}`
-                    : `Kilometraje objetivo: ${formatKm(next.dueByKm)}`}
+                  ? `Faltan ${formatKm(next.kmRemaining)} (objetivo ${formatKm(next.dueByKm)})`
+                  : next.kmRemaining != null && next.kmRemaining < 0
+                    ? `Te pasaste por ${formatKm(Math.abs(next.kmRemaining))} (objetivo ${formatKm(next.dueByKm)})`
+                    : next.kmRemaining === 0
+                      ? `Estás en el kilometraje objetivo (${formatKm(next.dueByKm)})`
+                      : `Kilometraje objetivo: ${formatKm(next.dueByKm)}`}
               </li>
             )}
             {next.dueByDateIso && (
               <li>
                 {next.daysRemaining != null && next.daysRemaining > 0
                   ? `Faltan ${next.daysRemaining} días (hasta el ${formatDate(next.dueByDateIso)})`
-                  : next.overdue
-                    ? `La fecha orientativa ya pasó (${formatDate(next.dueByDateIso)})`
-                    : `Fecha orientativa: ${formatDate(next.dueByDateIso)}`}
+                  : next.daysRemaining != null && next.daysRemaining < 0
+                    ? `La fecha pasó hace ${Math.abs(next.daysRemaining)} días (${formatDate(next.dueByDateIso)})`
+                    : next.daysRemaining === 0
+                      ? `La fecha orientativa es hoy (${formatDate(next.dueByDateIso)})`
+                      : `Fecha orientativa: ${formatDate(next.dueByDateIso)}`}
               </li>
             )}
             {next.trigger === 'either' && (
