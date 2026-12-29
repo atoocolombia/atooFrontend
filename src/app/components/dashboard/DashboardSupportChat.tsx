@@ -637,6 +637,7 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
 
       <div
         ref={barRef}
+        data-atoo-assistant-bar
         className={`fixed inset-x-0 bottom-0 z-50 ${barSurface} shadow-[0_-4px_24px_rgba(0,0,0,0.08)]`}
         style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))' }}
       >

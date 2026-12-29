@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  CalendarClock,
   CheckCircle2,
   Gauge,
   Info,
@@ -124,12 +123,39 @@ export function MaintenanceView() {
         </div>
       )}
 
+      {data.overdueVisits.length > 0 && (
+        <section className={`${card} p-4 sm:p-5 border-l-4 border-l-orange-500`}>
+          <div className="flex items-center gap-2 mb-3">
+            <AlertTriangle className="text-orange-500 w-5 h-5" />
+            <h2 className={`font-semibold ${heading}`}>Vencidos</h2>
+          </div>
+          <ul className="space-y-3">
+            {data.overdueVisits.map((visit) => {
+              const kmOver =
+                data.latestOdometerKm != null && data.latestOdometerKm > visit.targetKm
+                  ? data.latestOdometerKm - visit.targetKm
+                  : null;
+              return (
+                <li
+                  key={visit.id}
+                  className={`rounded-xl p-3 ${isDark ? 'bg-orange-950/30' : 'bg-orange-50'}`}
+                >
+                  <p className={`font-medium text-sm ${heading}`}>{visit.title}</p>
+                  <p className={`text-xs mt-1 ${muted}`}>{visit.summary}</p>
+                  <p className={`text-xs mt-2 text-orange-600 dark:text-orange-400 font-medium`}>
+                    Debió realizarse a {formatKm(visit.targetKm)}
+                    {kmOver != null ? ` · llevas ${formatKm(kmOver)} de excedente` : ''}
+                    {visit.targetDateIso ? ` · ${formatDate(visit.targetDateIso)}` : ''}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {next && (
-        <section
-          className={`${card} p-4 sm:p-5 border-l-4 ${
-            next.overdue ? 'border-l-orange-500' : 'border-l-[#1A1FE8]'
-          }`}
-        >
+        <section className={`${card} p-4 sm:p-5 border-l-4 border-l-[#1A1FE8]`}>
           <p className={`text-xs uppercase tracking-wide ${muted}`}>Se acerca</p>
           <h2 className={`text-lg font-semibold mt-1 ${heading}`}>{next.title}</h2>
           <p className={`text-sm mt-2 ${muted}`}>{next.action}</p>
@@ -160,12 +186,6 @@ export function MaintenanceView() {
               <li className={`text-xs ${muted}`}>Aplica lo que ocurra primero: km o fecha.</li>
             )}
           </ul>
-          {next.overdue && (
-            <p className="mt-3 text-sm font-medium text-orange-500 flex items-center gap-1">
-              <AlertTriangle className="w-4 h-4" />
-              Mantenimiento vencido: agenda con el taller autorizado.
-            </p>
-          )}
         </section>
       )}
 
