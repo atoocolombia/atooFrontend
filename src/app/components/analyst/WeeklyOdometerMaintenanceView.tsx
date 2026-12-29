@@ -255,7 +255,14 @@ export function WeeklyOdometerMaintenanceView() {
                         <p className="text-xs opacity-70">{row.vehicleName}</p>
                         <p className="text-xs opacity-50">{row.clientEmail}</p>
                       </td>
-                      <td className="p-3">{row.plate ?? row.vin ?? '—'}</td>
+                      <td className="p-3">
+                        <p className="text-sm">{row.plate ?? 'Sin placa'}</p>
+                        {row.vin && (
+                          <p className={`text-xs ${theme === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
+                            VIN: {row.vin}
+                          </p>
+                        )}
+                      </td>
                       <td className="p-3">
                         {formatKm(row.latestOdometerKm)}
                         <p className="text-xs opacity-60">{formatDate(row.latestOdometerRecordedAtIso)}</p>
@@ -295,7 +302,11 @@ export function WeeklyOdometerMaintenanceView() {
                       <td className="p-3">
                         <button
                           type="button"
-                          className="text-xs text-[#1A1FE8] underline"
+                          className={`text-xs font-medium underline ${
+                            theme === 'dark'
+                              ? 'text-sky-300 hover:text-sky-200'
+                              : 'text-[#1A1FE8] hover:text-blue-700'
+                          }`}
                           onClick={() => void toggleHistory(row.userId)}
                         >
                           {expandedUserId === row.userId ? 'Cerrar' : 'Historial / taller'}
@@ -320,7 +331,11 @@ export function WeeklyOdometerMaintenanceView() {
                                   {!h.voidedAtIso && (
                                     <button
                                       type="button"
-                                      className="underline text-[#1A1FE8]"
+                                      className={`underline font-medium ${
+                                        theme === 'dark'
+                                          ? 'text-sky-300 hover:text-sky-200'
+                                          : 'text-[#1A1FE8]'
+                                      }`}
                                       onClick={() => startCorrection(row.userId, h.id)}
                                     >
                                       Corregir
