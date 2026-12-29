@@ -128,6 +128,7 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
     phase: voicePhase,
     isActive: voiceActive,
     error: voiceError,
+    voiceErrorVisible,
     startVoice,
     stopVoice,
     clearVoiceError,
@@ -715,6 +716,27 @@ export function DriverSupportAssistant({ userId, openOnMount }: DashboardSupport
                 aria-label="Quitar archivo"
               >
                 <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+          {voiceErrorVisible && voiceError && (
+            <div
+              className={`rounded-xl border px-3 py-2 text-xs ${
+                isDark
+                  ? 'border-red-500/50 bg-red-950/40 text-red-200'
+                  : 'border-red-200 bg-red-50 text-red-800'
+              }`}
+              role="alert"
+            >
+              <p className="font-medium leading-snug">{voiceError}</p>
+              <button
+                type="button"
+                onClick={() => clearVoiceError()}
+                className={`mt-2 rounded-lg border px-2 py-1 font-semibold ${
+                  isDark ? 'border-red-400/40' : 'border-red-300'
+                }`}
+              >
+                Entendido
               </button>
             </div>
           )}

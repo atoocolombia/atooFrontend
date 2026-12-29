@@ -6,6 +6,8 @@ export type GeminiLivePublicConfig = {
   ready: boolean;
   proxyReady: boolean;
   voiceWebSocketPath: string;
+  /** Host del API (Railway); el WebSocket de voz debe usar esta base si existe. */
+  apiBaseUrl?: string | null;
   maxSessionMs: number;
   idleMs: number;
   primaryModel: string | null;
