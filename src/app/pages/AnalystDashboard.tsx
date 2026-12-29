@@ -16,6 +16,7 @@ import {
   Truck,
   MapPin,
   MapPinOff,
+  Gauge,
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { clearUserSession, getSessionUser } from '../../lib/authRouting';
@@ -35,6 +36,7 @@ import { RejectedUsersView } from '../components/advisor/RejectedUsersView';
 import { MetricsView } from '../components/advisor/MetricsView';
 import { VehiclesView } from '../components/advisor/VehiclesView';
 import { DeliveryQueueView } from '../components/advisor/DeliveryQueueView';
+import { WeeklyOdometerMaintenanceView } from '../components/analyst/WeeklyOdometerMaintenanceView';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 const mobileSidebarScrollStyle = { WebkitOverflowScrolling: 'touch' as const };
@@ -45,6 +47,7 @@ const menuItems = [
   { id: 'manual-delivery', label: 'Alta manual entrega', icon: PlusCircle },
   { id: 'payments', label: 'Registro de pagos', icon: CreditCard },
   { id: 'wallet-cartera', label: 'Cartera semanal (FIFO)', icon: Wallet },
+  { id: 'weekly-odometer', label: 'Km semanal / mantenimientos', icon: Gauge },
   { id: 'gps-reports', label: 'Informes GPS', icon: MapPin },
   { id: 'geofence-exit', label: 'Salidas geocerca', icon: MapPinOff },
   { id: 'approved', label: 'Solicitudes aprobadas', icon: CheckCircle },
@@ -221,6 +224,7 @@ export function AnalystDashboard() {
           {activeView === 'manual-delivery' && <ManualDeliveryView />}
           {activeView === 'payments' && <PaymentRegistrationView />}
           {activeView === 'wallet-cartera' && <WalletCarteraRegistrationView />}
+          {activeView === 'weekly-odometer' && <WeeklyOdometerMaintenanceView />}
           {activeView === 'gps-reports' && <GpsReportUploadView />}
           {activeView === 'geofence-exit' && <GeofenceRequestsView />}
           {activeView === 'approved' && <ApprovedApplicationsView />}
