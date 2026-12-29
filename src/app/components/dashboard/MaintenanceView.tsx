@@ -133,7 +133,7 @@ export function MaintenanceView() {
   const heading = isDark ? 'text-white' : 'text-gray-900';
 
   return (
-    <div className="space-y-5 pb-8 max-w-3xl">
+    <div className="space-y-5 pb-32 max-w-3xl min-h-[50vh]">
       <div>
         <h1 className={`text-2xl font-bold ${heading}`}>Mantenimientos</h1>
         <p className={`text-sm mt-1 ${muted}`}>
@@ -255,14 +255,18 @@ export function MaintenanceView() {
               <li>
                 {next.kmRemaining != null && next.kmRemaining > 0
                   ? `Faltan ${formatKm(next.kmRemaining)} para ${formatKm(next.dueByKm)}`
-                  : `Kilometraje objetivo: ${formatKm(next.dueByKm)}`}
+                  : next.overdue
+                    ? `Ya alcanzaste o superaste ${formatKm(next.dueByKm)}`
+                    : `Kilometraje objetivo: ${formatKm(next.dueByKm)}`}
               </li>
             )}
             {next.dueByDateIso && (
               <li>
                 {next.daysRemaining != null && next.daysRemaining > 0
-                  ? `Faltan ${next.daysRemaining} días (${formatDate(next.dueByDateIso)})`
-                  : `Fecha orientativa: ${formatDate(next.dueByDateIso)}`}
+                  ? `Faltan ${next.daysRemaining} días (hasta el ${formatDate(next.dueByDateIso)})`
+                  : next.overdue
+                    ? `La fecha orientativa ya pasó (${formatDate(next.dueByDateIso)})`
+                    : `Fecha orientativa: ${formatDate(next.dueByDateIso)}`}
               </li>
             )}
             {next.trigger === 'either' && (
