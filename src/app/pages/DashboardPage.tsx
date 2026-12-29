@@ -6,6 +6,7 @@ import { VehicleView } from '../components/dashboard/VehicleView';
 import { PaymentsView } from '../components/dashboard/PaymentsView';
 import { DocumentsView } from '../components/dashboard/DocumentsView';
 import { InspectionsView } from '../components/dashboard/InspectionsView';
+import { MaintenanceView } from '../components/dashboard/MaintenanceView';
 import { TrainingVideosView } from '../components/dashboard/TrainingVideosView';
 import { NotificationBell } from '../components/dashboard/NotificationBell';
 import { ProfileSettingsView } from '../components/dashboard/ProfileSettingsView';
@@ -320,6 +321,7 @@ export function DashboardPage() {
           {activeView === 'vehicle' && <VehicleView />}
           {activeView === 'payments' && <PaymentsView />}
           {activeView === 'inspections' && <InspectionsView />}
+          {activeView === 'maintenance' && <MaintenanceView />}
           {activeView === 'documents' && <DocumentsView clientName={displayName} />}
           {activeView === 'training' && <TrainingVideosView />}
           {activeView === 'assistant' && <SupportChatHistoryView />}
