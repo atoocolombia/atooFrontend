@@ -30,6 +30,13 @@ export type ClientMaintenanceDashboard = {
     odometerKm: number | null;
     notes: string | null;
   }>;
+  overdueVisits: Array<{
+    id: string;
+    title: string;
+    summary: string;
+    targetKm: number;
+    targetDateIso: string | null;
+  }>;
   remainingVisits: Array<{
     id: string;
     title: string;

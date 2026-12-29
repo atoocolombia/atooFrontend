@@ -44,6 +44,9 @@ export function WeeklyOdometerMaintenanceView() {
   const [saving, setSaving] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [saveSummary, setSaveSummary] = useState<string | null>(null);
+  const [saveSummaryTone, setSaveSummaryTone] = useState<'success' | 'warn' | 'error' | null>(
+    null,
+  );
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
   const [history, setHistory] = useState<Record<string, Awaited<ReturnType<typeof fetchOdometerHistory>>>>({});
   const [maintDraft, setMaintDraft] = useState<Record<string, { visitId: string; date: string; km: string; notes: string }>>({});
@@ -132,11 +135,15 @@ export function WeeklyOdometerMaintenanceView() {
     if (!toSave.length) return;
     setSaving(true);
     setSaveSummary(null);
+    setSaveSummaryTone(null);
     setGlobalError(null);
     try {
       const { results, okCount, total } = await saveAnalystOdometerBatch(toSave);
       applyBatchResults(results);
       setSaveSummary(`Guardados ${okCount} de ${total} kilometrajes.`);
+      if (okCount === 0) setSaveSummaryTone('error');
+      else if (okCount < total) setSaveSummaryTone('warn');
+      else setSaveSummaryTone('success');
       await load();
     } catch (e) {
       setGlobalError(e instanceof Error ? e.message : 'Error al guardar');
@@ -219,7 +226,19 @@ export function WeeklyOdometerMaintenanceView() {
           {globalError}
         </p>
       )}
-      {saveSummary && <p className="text-sm text-emerald-600">{saveSummary}</p>}
+      {saveSummary && (
+        <p
+          className={`text-sm ${
+            saveSummaryTone === 'error'
+              ? 'text-red-600'
+              : saveSummaryTone === 'warn'
+                ? 'text-amber-700'
+                : 'text-emerald-600'
+          }`}
+        >
+          {saveSummary}
+        </p>
+      )}
 
       <div className={`${card} rounded-xl overflow-hidden`}>
         <div className="overflow-x-auto">
