@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAuthToken } from './authTokenStorage';
-import { isStagingHost } from './appEnv';
+import { isCustomerProductionHost, isStagingHost } from './appEnv';
 import { getApiBase, normalizeApiBase } from './http';
 import {
   fetchGeminiLivePublicConfig,
@@ -13,13 +13,21 @@ const OUTPUT_SAMPLE_RATE = 24_000;
 const INPUT_SAMPLE_RATE = 16_000;
 const CONNECT_TIMEOUT_MS = 20_000;
 
+/** Vercel no hace upgrade WebSocket en www.atoo.io; el mic debe ir directo a Railway. */
+const PRODUCTION_VOICE_API_BASE = 'https://atoobackend-production.up.railway.app';
+
 /**
  * Base HTTP para el WebSocket de voz (siempre el backend con proxy Live, no el dominio Vercel del front).
  */
 export function resolveSupportVoiceApiBase(config: GeminiLivePublicConfig | null): string {
   const fromHealth = config?.apiBaseUrl?.trim();
   if (fromHealth) return normalizeApiBase(fromHealth);
-  return getApiBase();
+  const envBase = getApiBase();
+  if (envBase) return envBase;
+  if (typeof window !== 'undefined' && isCustomerProductionHost()) {
+    return PRODUCTION_VOICE_API_BASE;
+  }
+  return '';
 }
 
 /** Misma base que REST; en staging.atoo.io evita `wss://staging.atoo.io` (Vercel no reenvía WS). */
