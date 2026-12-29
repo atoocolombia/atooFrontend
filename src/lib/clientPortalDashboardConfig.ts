@@ -6,6 +6,7 @@ import {
   FileText,
   Settings,
   Wrench,
+  CalendarClock,
   GraduationCap,
   Bot,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ export type ClientDashboardViewId =
   | 'vehicle'
   | 'payments'
   | 'inspections'
+  | 'maintenance'
   | 'documents'
   | 'assistant'
   | 'training'
@@ -29,6 +31,7 @@ export const DASHBOARD_MENU_ITEMS: {
   { id: 'vehicle', label: 'Mi Vehículo', icon: Car },
   { id: 'payments', label: 'Pagos', icon: CreditCard },
   { id: 'inspections', label: 'Revisiones', icon: Wrench },
+  { id: 'maintenance', label: 'Mantenimientos', icon: CalendarClock },
   { id: 'documents', label: 'Documentos', icon: FileText },
   { id: 'assistant', label: 'Asistente', icon: Bot },
   { id: 'training', label: 'Capacitaciones', icon: GraduationCap },
